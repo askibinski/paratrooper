@@ -32,7 +32,6 @@ export default class Overlay {
 
   private wrapper: HTMLElement;
   private form: HTMLFormElement | null = null;
-  private table: HTMLElement | null = null;
 
   constructor(readonly canvas: Canvas, readonly state: GameState, readonly highscores: Highscores, readonly score: Score, readonly sound: Sound) {
     this.wrapper = document.getElementById('highscores')!;
@@ -98,7 +97,6 @@ export default class Overlay {
 
   reset = (): void => {
     this.form = null;
-    this.table = null;
     this.wrapper.replaceChildren();
   }
 
@@ -156,7 +154,7 @@ export default class Overlay {
       this.canvas.text('GAME OVER', this.canvas.centerX, this.canvas.height / 2, 256, 'center', Canvas.WHITE, 'middle');
     }
 
-    if (showHighscores && !this.form && !this.table) {
+    if (showHighscores && !this.form) {
       this.showForm();
     }
   }
@@ -212,7 +210,6 @@ export default class Overlay {
     hint.textContent = 'Press R to play again';
 
     container.append(table, hint);
-    this.table = container;
     this.wrapper.appendChild(container);
   }
 

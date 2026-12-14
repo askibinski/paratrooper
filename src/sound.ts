@@ -35,7 +35,7 @@ export default class Sound {
     this.muted = !this.muted;
     try {
       localStorage.setItem(Sound.STORAGE_KEY, this.muted ? '1' : '0');
-    } catch (e) {
+    } catch {
       // Storage might be unavailable (e.g. private mode), that's fine.
     }
     this.updateButton();
@@ -63,7 +63,7 @@ export default class Sound {
   private loadMuted(): boolean {
     try {
       return localStorage.getItem(Sound.STORAGE_KEY) === '1';
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -80,7 +80,7 @@ export default class Sound {
       else if (this.ctx.state === 'suspended') {
         void this.ctx.resume();
       }
-    } catch (e) {
+    } catch {
       // No Web Audio support: play silently.
     }
   }

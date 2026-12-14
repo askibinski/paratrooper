@@ -29,43 +29,15 @@ Falling debris from a helicopter you shot down also kills any troopers below it.
 
 ## Getting Started
 
-### Prerequisites
+Requires Node.js 18 or higher (Vite 5).
 
-- Node.js (v18 or higher, required by Vite 5)
-- npm (comes with Node.js)
-
-### Installation
-
-1. Clone the repository
-   ```
-   git clone https://github.com/askibinski/paratrooper.git
-   cd paratrooper
-   ```
-
-2. Install dependencies
-   ```
-   npm install
-   ```
-
-### Development
-
-Start the development server:
 ```
-npm run dev
-```
-
-This will open the game in your default browser with hot-reload enabled.
-
-### Building
-
-To build the production version:
-```
-npm run build
-```
-
-Then to preview the production build:
-```
-npm run preview
+git clone https://github.com/askibinski/paratrooper.git
+cd paratrooper
+npm install
+npm run dev      # dev server, opens the game in your browser
+npm run build    # production build in dist/
+npm run preview  # serve the production build
 ```
 
 ## Controls
@@ -91,4 +63,4 @@ The game is built with plain TypeScript and the Canvas API, without runtime depe
 
 ## License
 
-ISC License - See LICENSE file for details
+ISC License
