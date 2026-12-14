@@ -8,14 +8,14 @@ export default class Sound {
   muted: boolean;
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private button: HTMLButtonElement | null;
+  private button: HTMLButtonElement;
 
   constructor() {
     this.muted = this.loadMuted();
-    this.button = document.querySelector<HTMLButtonElement>('#sound');
-    this.button?.addEventListener('click', () => {
+    this.button = document.querySelector<HTMLButtonElement>('#sound')!;
+    this.button.addEventListener('click', () => {
       this.toggle();
-      this.button?.blur();
+      this.button.blur();
     });
     this.updateButton();
 
@@ -69,9 +69,7 @@ export default class Sound {
   }
 
   private updateButton(): void {
-    if (this.button) {
-      this.button.textContent = this.muted ? 'Sound: off' : 'Sound: on';
-    }
+    this.button.textContent = this.muted ? 'Sound: off' : 'Sound: on';
   }
 
   private unlock = (): void => {
@@ -84,7 +82,6 @@ export default class Sound {
       }
     } catch (e) {
       // No Web Audio support: play silently.
-      this.ctx = null;
     }
   }
 
@@ -113,7 +110,7 @@ export default class Sound {
     osc.stop(start + duration);
   }
 
-  // A burst of filtered white noise, the basis of every good explosion.
+  // A burst of filtered white noise.
   private noise(duration: number, volume: number, cutoff: number): void {
     const ctx = this.ready();
     if (!ctx) return;

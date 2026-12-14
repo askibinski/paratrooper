@@ -19,10 +19,10 @@ interface Popup {
 }
 
 interface ExplosionOptions {
-  count?: number;
-  speed?: number;
-  size?: number;
-  life?: number;
+  count: number;
+  speed: number;
+  size: number;
+  life: number;
   colors?: string[];
 }
 
@@ -37,14 +37,8 @@ export default class Effects {
 
   constructor(readonly canvas: Canvas) { }
 
-  explode = (x: number, y: number, options: ExplosionOptions = {}): void => {
-    const {
-      count = 30,
-      speed = 6,
-      size = 8,
-      life = 60,
-      colors = [Canvas.WHITE, Canvas.PINK, Canvas.BLUE],
-    } = options;
+  explode = (x: number, y: number, options: ExplosionOptions): void => {
+    const { count, speed, size, life, colors = [Canvas.WHITE, Canvas.PINK, Canvas.BLUE] } = options;
 
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * 2 * Math.PI;
@@ -95,7 +89,7 @@ export default class Effects {
       }
       p.life--;
 
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = p.life / p.maxLife;
       ctx.fillStyle = p.color;
       ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     });
@@ -103,7 +97,7 @@ export default class Effects {
     this.popups.forEach((popup) => {
       popup.y -= 1.5;
       popup.life--;
-      ctx.globalAlpha = Math.max(0, popup.life / Effects.POPUP_LIFE);
+      ctx.globalAlpha = popup.life / Effects.POPUP_LIFE;
       this.canvas.text(popup.text, popup.x, popup.y, 40, 'center', Canvas.WHITE, 'middle');
     });
     ctx.restore();

@@ -1,6 +1,5 @@
 // A minimal dependency injection container, typed by a map of service names
 // to their instance types.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Constructor<T> = new (...args: any[]) => T;
 
 interface Definition<S> {

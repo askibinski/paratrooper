@@ -37,7 +37,6 @@ export default class Turret {
     return this.state.phase === 'destroyed' || this.state.phase === 'over';
   }
 
-  // Kaboom. Game over.
   destroy = (): void => {
     if (this.isDestroyed) return;
 

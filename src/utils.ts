@@ -19,8 +19,8 @@ export function shuffle<T>(a: T[]): T[] {
   return a;
 }
 
-// Check if a point (with an optional margin, e.g. half a bullet) lies within bounds.
-export function contains(bounds: Bounds, x: number, y: number, margin = 0): boolean {
+// Check if a point (with a margin, e.g. half a bullet) lies within bounds.
+export function contains(bounds: Bounds, x: number, y: number, margin: number): boolean {
   return x >= bounds.left - margin
     && x <= bounds.right + margin
     && y >= bounds.top - margin
@@ -30,6 +30,5 @@ export function contains(bounds: Bounds, x: number, y: number, margin = 0): bool
 // Game hotkeys should be ignored while the player types in a form field
 // (e.g. their name for the highscores).
 export function isTyping(): boolean {
-  const el = document.activeElement;
-  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+  return document.activeElement instanceof HTMLInputElement;
 }

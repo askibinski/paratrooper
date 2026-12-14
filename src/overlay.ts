@@ -5,7 +5,7 @@ import Score from "./score";
 import Sound from "./sound";
 import { isTyping } from "./utils";
 
-// Pause screen, game over screen and highscores.
+// Title screen, pause screen, game over screen and highscores.
 export default class Overlay {
 
   // Frames the explosion plays before the game over screen.
@@ -35,7 +35,7 @@ export default class Overlay {
   private table: HTMLElement | null = null;
 
   constructor(readonly canvas: Canvas, readonly state: GameState, readonly highscores: Highscores, readonly score: Score, readonly sound: Sound) {
-    this.wrapper = document.getElementById('highscores') ?? document.body;
+    this.wrapper = document.getElementById('highscores')!;
 
     this.bindButton('#instructions', this.togglePause);
     this.bindButton('#restart', () => window.game.restart());
@@ -51,8 +51,8 @@ export default class Overlay {
   }
 
   bindButton = (selector: string, callback: () => void): void => {
-    const button = document.querySelector<HTMLButtonElement>(selector);
-    button?.addEventListener('click', () => {
+    const button = document.querySelector<HTMLButtonElement>(selector)!;
+    button.addEventListener('click', () => {
       callback();
       // Otherwise the space bar would "click" the button again.
       button.blur();
@@ -132,7 +132,6 @@ export default class Overlay {
   }
 
   drawTitle = (): void => {
-    // Blinking "press start", like it's 1982.
     const blink = Math.floor(this.state.phaseFrames / 30) % 2 === 0;
     this.drawInstructions('PARATROOPER', blink ? 'Press SPACE or tap to start' : '');
   }
