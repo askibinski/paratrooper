@@ -190,7 +190,6 @@ export default class Heli {
     ctx.restore();
   }
 
-  // Draws a straight line, the building block of most heli parts.
   line = (color: string, width: number, points: [number, number][]): void => {
     const ctx = this.canvas.ctx;
     ctx.strokeStyle = color;

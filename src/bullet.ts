@@ -56,11 +56,7 @@ export default class Bullet {
       return;
     }
 
-    this.checkHits();
-  }
-
-  // A bullet can only hit one thing.
-  checkHits = (): void => {
+    // A bullet can only hit one thing.
     this.isGone = this.hitBomb() || this.hitJet() || this.hitHeli() || this.hitTrooper();
   }
 

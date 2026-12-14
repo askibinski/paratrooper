@@ -4,9 +4,9 @@ import { Bounds, getRndInteger } from "./utils";
 
 // falling: in the air. landed: on the ground (or on top of other troopers).
 // assault: storming the turret.
-export type TrooperState = 'falling' | 'landed' | 'assault';
+type TrooperState = 'falling' | 'landed' | 'assault';
 // packed: not deployed (yet). open: floating down. shot: bad luck.
-export type ChuteState = 'packed' | 'open' | 'shot';
+type ChuteState = 'packed' | 'open' | 'shot';
 
 interface Waypoint {
   x: number;
@@ -112,7 +112,6 @@ export default class Paratrooper {
   // Returns true when all waypoints are reached.
   march = (): boolean => {
     const waypoint = this.waypoints[0];
-    if (!waypoint) return true;
 
     const step = (from: number, to: number): number => from + Math.sign(to - from) * Math.min(Paratrooper.WALK_SPEED, Math.abs(to - from));
     if (this.x !== waypoint.x) {

@@ -1,9 +1,8 @@
-export interface HighscoreEntry {
+interface HighscoreEntry {
   name: string;
   score: number;
 }
 
-// Highscores are stored locally in the browser.
 export default class Highscores {
 
   static readonly STORAGE_KEY = 'paratrooper-highscores';

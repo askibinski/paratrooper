@@ -84,7 +84,7 @@ export default class Jet {
   draw = (): void => {
     const ctx = this.canvas.ctx;
     const size = Jet.PIXEL_SIZE;
-    const top = this.y - (JET_SPRITE.length * size) / 2;
+    const top = this.y - Jet.HEIGHT / 2;
 
     // Drawn facing left; mirrored for jets coming from the left.
     ctx.save();

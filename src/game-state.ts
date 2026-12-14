@@ -3,7 +3,7 @@
 // assault: four troopers landed on one side and are storming the turret.
 // destroyed: the turret just blew up (explosion animation).
 // over: game over screen and highscores.
-export type Phase = 'title' | 'playing' | 'assault' | 'destroyed' | 'over';
+type Phase = 'title' | 'playing' | 'assault' | 'destroyed' | 'over';
 
 export default class GameState {
 
