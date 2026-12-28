@@ -115,7 +115,6 @@ export default class TrooperController {
   land = (trooper: Paratrooper): void => {
     trooper.state = 'landed';
     trooper.landOrder = ++this.landCounter;
-    this.sound.land();
   }
 
   // Oops... A trooper without chute hit the ground (or his comrades, who
@@ -125,7 +124,6 @@ export default class TrooperController {
       .filter((other) => other.x === trooper.x && (!this.isSpatial || other.z === trooper.z))
       .forEach((other) => this.kill(other, false));
     this.kill(trooper, false);
-    this.sound.splat();
   }
 
   kill = (trooper: Paratrooper, playSound = true): void => {
@@ -134,7 +132,7 @@ export default class TrooperController {
     this.effects.splat(trooper.x, trooper.y + Paratrooper.HEIGHT / 2, trooper.z);
     this.effects.popup(trooper.x, trooper.y - 20, `+${TrooperController.POINTS}`, trooper.z);
     if (playSound) {
-      this.sound.splat();
+      this.sound.explosion();
     }
   }
 

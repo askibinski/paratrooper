@@ -34,5 +34,5 @@
 - Game is structured as a component-based system with dependency injection
 - State management is handled within each component; the global game phase lives in `GameState`
 - Entities (helis, jets, bombs, troopers, bullets) are kept in arrays and filtered on `isGone` after each frame (never splice during iteration)
-- Sounds are synthesized with the Web Audio API (`src/sound.ts`), no audio files
+- Sounds are synthesized with the Web Audio API (`src/sound.ts`), no audio files. `src/pc-speaker.ts` is a one-voice PC speaker; `src/original-sounds.ts` has the tones of the 1982 game
 - Highscores are stored in localStorage (previously used Firebase)

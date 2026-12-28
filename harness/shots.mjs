@@ -11,7 +11,7 @@ const { stop, browser } = await start({ port: 5296 });
 try {
   const page = await (await browser.newContext({ viewport: { width: 900, height: 760 }, deviceScaleFactor: 1.5 })).newPage();
   page.on('pageerror', (e) => console.error('PAGE ERROR', e.message));
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall/.test(m.text())) console.error('CONSOLE', m.text()); });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|AudioContext was not allowed/.test(m.text())) console.error('CONSOLE', m.text()); });
   await page.addInitScript({ path: path.join(ROOT, 'harness/scenarios.js') });
   await page.goto('http://127.0.0.1:5296/index.html');
   await page.waitForFunction(() => window.game);

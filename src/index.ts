@@ -3,6 +3,7 @@ import Container from "./container";
 import Services, { ServiceMap } from "./services";
 import Canvas from "./canvas";
 import GameState from "./game-state";
+import Sound from "./sound";
 import Effects from "./effects";
 import Barrel from "./barrel";
 import Turret from "./turret";
@@ -21,6 +22,7 @@ export default class Game {
   canvas: Canvas;
   renderer: GameRenderer;
   state: GameState;
+  sound: Sound;
   effects: Effects;
   turret: Turret;
   barrel: Barrel;
@@ -40,6 +42,7 @@ export default class Game {
     this.canvas = container.get('canvas');
     this.renderer = container.get('renderer');
     this.state = container.get('state');
+    this.sound = container.get('sound');
     this.effects = container.get('effects');
     this.turret = container.get('turret');
     this.view = container.get('view');
@@ -78,6 +81,7 @@ export default class Game {
 
   // One step of the clock: a frame of the game, or of the camera move.
   tick = (): void => {
+    this.sound.hold(this.state.paused || (this.view.isSwitching && this.state.phase !== 'title'));
     if (this.state.paused) {
       if (this.pauseDrawn !== this.view.target) {
         this.overlay.drawPause();
@@ -126,6 +130,7 @@ export default class Game {
 
   restart = (): void => {
     this.state.reset();
+    this.sound.silence();
     this.score.reset();
     this.barrel.reset();
     this.flightController.reset();

@@ -66,8 +66,12 @@ export default class Overlay {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state.canPause) {
         this.state.paused = true;
+        // The game loop doesn't run in the background.
+        this.sound.hold(true);
       }
     });
+
+    this.sound.theme();
   }
 
   bindButton = (selector: string, callback: () => void): void => {
@@ -125,7 +129,6 @@ export default class Overlay {
   run = (): void => {
     if (this.state.phase === 'destroyed' && this.state.phaseFrames >= Overlay.EXPLOSION_FRAMES) {
       this.state.setPhase('over');
-      this.sound.gameOver();
     }
 
     if (this.state.phase === 'title') {

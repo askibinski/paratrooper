@@ -109,6 +109,7 @@ export default class FlightController {
     this.helis = this.helis.filter((heli) => !heli.isGone);
     this.jets = this.jets.filter((jet) => !jet.isGone);
     this.bombs = this.bombs.filter((bomb) => !bomb.isGone);
+    if (this.bombs.length === 0) this.sound.bombsGone();
 
     this.drawBanner();
   }
@@ -121,9 +122,6 @@ export default class FlightController {
   spawn = (): void => {
     if (this.intermission > 0) {
       this.intermission--;
-      if (this.intermission === FlightController.INTERMISSION - 1) {
-        this.sound.newWave();
-      }
       return;
     }
 
