@@ -1,5 +1,5 @@
 import TrooperController from "./trooper-controller";
-import { glideDepth, groundDepth } from "./depth";
+import type { Capsule } from "./arena";
 import { Bounds, getRndInteger } from "./utils";
 
 // falling: in the air. landed: on the ground (or on top of other troopers).
@@ -11,6 +11,7 @@ export type ChuteState = 'packed' | 'open' | 'shot';
 interface Waypoint {
   x: number;
   y: number;
+  z: number;
 }
 
 export default class Paratrooper {
@@ -26,15 +27,13 @@ export default class Paratrooper {
   static readonly FREE_FALL_SPEED = 4;
   static readonly SETTLE_SPEED = 4;
   static readonly WALK_SPEED = 2;
-  static readonly HALF_DEPTH = 12;
-  static readonly CHUTE_HALF_DEPTH = 30;
 
   // x is the center of the trooper, y the top of the head.
   x = 0;
   y = 0;
-  // Where he left the heli.
-  jumpY = 0;
-  jumpZ = 0;
+  // He falls straight down, but in the 2D view he can land on someone at
+  // another depth. Then he drifts there, so a stack is a stack in 3D too.
+  z = 0;
   state: TrooperState = 'falling';
   chute: ChuteState = 'packed';
   // Used to know who is standing on whom.
@@ -46,12 +45,14 @@ export default class Paratrooper {
 
   constructor(readonly trooperController: TrooperController) { }
 
-  // He glides from the depth of the heli to his place on the ground. All
-  // troopers with the same x land at the same depth, so a stack is a stack.
-  depthAt = (y: number): number => (this.state === 'falling' ? glideDepth(this.x, y, this.jumpY, this.jumpZ) : groundDepth(this.x));
+  get bodyShape(): Capsule {
+    const { x, z } = this;
+    return { a: { x, y: this.y + 8, z }, b: { x, y: this.y + Paratrooper.HEIGHT - 8, z }, radius: Paratrooper.WIDTH / 2 };
+  }
 
-  get z(): number {
-    return this.depthAt(this.y);
+  get chuteShape(): Capsule {
+    const center = { x: this.x, y: this.y - Paratrooper.CHUTE_OFFSET - 8, z: this.z };
+    return { a: center, b: center, radius: Paratrooper.CHUTE_RADIUS - 4 };
   }
 
   get hasOpenChute(): boolean {
@@ -106,14 +107,16 @@ export default class Paratrooper {
     // his chute shot down (which by the way is not against the convention
     // of Geneva apparently: https://en.wikipedia.org/wiki/Attacks_on_parachutists
     const speed = this.fallSpeed;
-    const surface = this.trooperController.surfaceAt(this.x);
+    const { surface, z } = this.trooperController.landingAt(this);
 
     if (this.y + Paratrooper.HEIGHT + speed < surface) {
+      this.z += (z - this.z) * speed / Math.max(speed, surface - this.y - Paratrooper.HEIGHT);
       this.y += speed;
       return;
     }
 
     this.y = surface - Paratrooper.HEIGHT;
+    this.z = z;
     if (this.chute === 'open') {
       this.trooperController.land(this);
     }
@@ -132,13 +135,18 @@ export default class Paratrooper {
 
   // Move towards the next waypoint: first horizontally, then vertically.
   // Returns true when all waypoints are reached.
+  // In the 2D view, the depth just comes along.
   march = (): boolean => {
     const waypoint = this.waypoints[0];
     if (!waypoint) return true;
 
     const step = (from: number, to: number): number => from + Math.sign(to - from) * Math.min(Paratrooper.WALK_SPEED, Math.abs(to - from));
-    if (this.x !== waypoint.x) {
-      this.x = step(this.x, waypoint.x);
+    if (this.x !== waypoint.x || this.z !== waypoint.z) {
+      const [dx, dz] = [waypoint.x - this.x, waypoint.z - this.z];
+      const distance = this.trooperController.isSpatial ? Math.hypot(dx, dz) : Math.abs(dx);
+      const part = distance > Paratrooper.WALK_SPEED ? Paratrooper.WALK_SPEED / distance : 1;
+      this.z = part === 1 ? waypoint.z : this.z + dz * part;
+      this.x = part === 1 ? waypoint.x : this.trooperController.isSpatial ? this.x + dx * part : step(this.x, waypoint.x);
     }
     else if (this.y !== waypoint.y) {
       this.y = step(this.y, waypoint.y);

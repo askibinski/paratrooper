@@ -15,9 +15,9 @@ export const GROUND_Y = HEIGHT - Canvas.HUD_HEIGHT;
 // How far the ground reaches to the sides, away from and towards the front
 // camera. The front of the ground is what the 2D view shows below the floor
 // line, so the camera must stay in front of it.
-export const GROUND_SIDE = 8000;
-export const GROUND_BACK = 8000;
-export const GROUND_FRONT = 1000;
+export const GROUND_SIDE = 6000;
+export const GROUND_BACK = 6000;
+export const GROUND_FRONT = 6000;
 
 export const toWorldX = (x: number): number => x - CENTER_X;
 export const toWorldY = (y: number): number => GROUND_Y - y;

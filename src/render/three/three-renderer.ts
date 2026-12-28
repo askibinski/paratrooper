@@ -17,14 +17,13 @@ import { GroundModel, TurretModel } from "./models/turret-model";
 import OutputPass from "./output-pass";
 import PaintOrder from "./paint-order";
 import Particles from "./particles";
+import Stars from "./stars";
 import WorldTexts from "./text";
 import ViewCamera from "./view-camera";
+import type { ViewState } from "../view-projection";
 import { HEIGHT, WIDTH } from "./world";
 
 export type ZSource = (entity: { z: number }) => number;
-
-// About as large in the gunner view as in the 2D view.
-const BANNER_Z = -500;
 
 // Shows the game as a real 3D scene. With the camera at 0 (orthographic,
 // from the front) it looks like the original 2D canvas.
@@ -47,9 +46,11 @@ export default class ThreeRenderer implements GameRenderer {
   // 2D view, whatever it returns.
   zOf: ZSource = (entity) => entity.z;
 
+  private readonly context = new ModelContext(this.scene, this.paintOrder);
   private readonly webgl: WebGLRenderer;
   private readonly hud = new HudLayer();
   private readonly output: OutputPass;
+  private readonly stars = new Stars();
   private readonly particles: Particles;
   private readonly texts: WorldTexts;
   private readonly bullets: ModelPool<Bullet>;
@@ -60,6 +61,7 @@ export default class ThreeRenderer implements GameRenderer {
   private readonly troopers: ModelPool<Paratrooper>;
   private readonly turrets: ModelPool<Turret>;
   private readonly grounds: ModelPool<Turret>;
+  private readonly models: { resync(): void, beginFrame(): void, endFrame(): void }[];
   private readonly pools: { beginFrame(): void, endFrame(): void }[];
 
   constructor(readonly canvas: Canvas, supersample: number) {
@@ -73,7 +75,8 @@ export default class ThreeRenderer implements GameRenderer {
 
     this.output = new OutputPass(WIDTH, HEIGHT, supersample, this.webgl.capabilities.maxSamples, this.hud.texture);
 
-    const context = new ModelContext(this.scene, this.paintOrder);
+    this.scene.add(this.stars.points);
+    const context = this.context;
     const zOf = (entity: { z: number }): number => this.zOf(entity);
     this.particles = new Particles(context);
     this.texts = new WorldTexts(context);
@@ -85,24 +88,29 @@ export default class ThreeRenderer implements GameRenderer {
     this.troopers = new ModelPool(context, (c) => new TrooperModel(c), zOf);
     this.turrets = new ModelPool(context, (c) => new TurretModel(c), () => 0);
     this.grounds = new ModelPool(context, (c) => new GroundModel(c), () => 0);
-    this.pools = [
-      this.particles, this.texts, this.bullets, this.barrels, this.helis,
-      this.jets, this.bombs, this.troopers, this.turrets, this.grounds,
+    this.models = [
+      this.bullets, this.barrels, this.helis, this.jets, this.bombs,
+      this.troopers, this.turrets, this.grounds,
     ];
+    this.pools = [this.particles, this.texts, ...this.models];
   }
 
   // The order in which the 2D game paints is not the order in space, so it can
   // only be used exactly from the front. It can't fade out either: the ground is
   // painted last, and would cover the troopers standing on it.
-  setView = (s: number): void => {
-    this.viewCamera.pose(s);
-    this.paintOrder.mix = s === 0 ? 1 : 0;
+  setView = (view: ViewState): void => {
+    this.viewCamera.pose(view);
+    this.paintOrder.mix = view.s === 0 ? 1 : 0;
+    this.context.setView(view);
+    this.stars.setView(view);
   }
 
-  resync = (barrel: Barrel): void => {
-    this.barrels.resync(barrel);
-    this.hideShotsInBarrel(barrel);
+  resync = (): void => {
+    this.models.forEach((pool) => pool.resync());
+    this.barrels.entities.forEach((barrel) => this.hideShotsInBarrel(barrel));
   }
+
+  undim = (): void => this.hud.undim();
 
   beginFrame = (): void => {
     this.paintOrder.reset();
@@ -134,7 +142,7 @@ export default class ThreeRenderer implements GameRenderer {
   }
 
   banner = (text: string, alpha: number): void => {
-    this.texts.draw('banner', text, this.canvas.centerX, this.canvas.height * 0.4, BANNER_Z, alpha,
+    this.texts.draw('banner', text, this.canvas.centerX, this.canvas.height * 0.4, -500, alpha,
       { size: 128, align: 'center', color: Canvas.BLUE, baseline: 'middle' });
   }
 
@@ -164,6 +172,7 @@ export default class ThreeRenderer implements GameRenderer {
     this.hud.update();
     this.camera.updateMatrixWorld();
     this.texts.faceCamera(this.camera.quaternion);
+    if (this.camera === this.viewCamera) this.texts.attach('banner', this.camera);
     this.webgl.setRenderTarget(this.output.target);
     this.webgl.render(this.scene, this.camera);
     this.output.render(this.webgl);

@@ -4,7 +4,10 @@ import TrooperController from "./trooper-controller";
 import GameState from "./game-state";
 import Turret from "./turret";
 import Paratrooper from "./paratrooper";
-import { glideDepth, heliLane } from "./depth";
+import { Capsule, heliLane, LANDING_EDGE, LANDING_MIN_RADIUS, Point3 } from "./arena";
+import Flight from "./flight";
+import FlightController from "./flight-controller";
+import type ViewMode from "./view-mode";
 import { Bounds, getRndInteger, shuffle } from "./utils";
 
 // The parts of a heli, drawn back to front. When the heli explodes, every
@@ -59,9 +62,9 @@ export default class Heli {
   static readonly EXPLOSION_FRAMES = 60;
   // Horizontal reach of the falling debris, measured from the heli center.
   static readonly DEBRIS_RADIUS = 60;
-  // In depth, only for a heli that was shot from the gunner view.
-  static readonly DEBRIS_DEPTH_RADIUS = 120;
-  static readonly HALF_DEPTH = 35;
+  // From the nose to the mast of the rotor.
+  static readonly MAST = Heli.SCALE * 100;
+  static readonly HIT_RADIUS = 20;
 
   // 1: flies from right to left. -1: flies from left to right (mirrored).
   direction = 1;
@@ -77,8 +80,10 @@ export default class Heli {
   isExploding = false;
   // Shot down from the gunner view: the debris has a depth too.
   isSpatialKill = false;
-  // The depth at which it flies.
+  // The depth at which it flies in the 2D view. Doesn't matter there.
   lane = 0;
+  // Only in the 3D view: flies anywhere, in any direction.
+  flight: Flight | null = null;
   frame = 0;
   frameSinceExplosion = 0;
   isGone = false;
@@ -92,7 +97,7 @@ export default class Heli {
 
   // If you look at the original game, I think helis from the right always
   // fly above the helis from the left (they never use the same height).
-  constructor(readonly canvas: Canvas, readonly trooperController: TrooperController, readonly state: GameState, readonly renderer: GameRenderer) {
+  constructor(readonly canvas: Canvas, readonly trooperController: TrooperController, readonly state: GameState, readonly renderer: GameRenderer, readonly view: ViewMode) {
     this.multipliers = shuffle([0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3]);
     this.explodeRotateDirections = shuffle([-1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1]);
   }
@@ -105,21 +110,53 @@ export default class Heli {
     this.startX = (direction === -1) ? -Heli.START_CANVAS_OFFSET : this.canvas.width + Heli.START_CANVAS_OFFSET;
   }
 
+  // Comes from any side (3D view).
+  enter = (flight: Flight): void => {
+    this.flight = flight;
+    this.followFlight();
+  }
+
+  // From the 2D view into free flight. It keeps its course at first.
+  takeOff = (): void => {
+    this.flight ??= new Flight(this.centerX, this.startY, this.lane, this.direction === 1 ? 0 : Math.PI, this.speed, getRndInteger(180, 420));
+  }
+
+  // The 2D view knows where it is as well.
+  private followFlight(): void {
+    if (!this.flight) return;
+    const { x, y, z, forward } = this.flight;
+    this.direction = forward.x <= 0 ? 1 : -1;
+    this.startX = x + forward.x * Heli.MAST;
+    this.startY = y;
+    this.lane = z;
+  }
+
   get centerX(): number {
-    return this.startX + this.direction * Heli.SCALE * 100;
+    return this.flight ? this.flight.x : this.startX + this.direction * Heli.MAST;
+  }
+
+  get hitShape(): Capsule {
+    const { x, z } = this.flight?.forward ?? { x: -this.direction, z: 0 };
+    const at = (offset: number): Point3 => ({ x: this.centerX + x * offset, y: this.startY, z: this.lane + z * offset });
+    return { a: at(28), b: at(-75), radius: Heli.HIT_RADIUS };
   }
 
   private get debrisY(): number {
     return this.startY + this.frameSinceExplosion * this.frameSinceExplosion;
   }
 
-  // The debris comes down where its troopers would land.
   get z(): number {
-    return this.isExploding ? glideDepth(this.centerX, this.debrisY, this.startY, this.lane) : this.lane;
+    return this.lane;
   }
 
   bounds = (): Bounds => {
     const width = Math.round(2 * Heli.SCALE * Heli.TAIL_LENGTH);
+    if (this.flight) {
+      // Seen from the front, it is shorter while it turns.
+      const { x } = this.flight.forward;
+      const [nose, tail] = [this.startX, this.startX - x * width];
+      return { left: Math.min(nose, tail) - 10, right: Math.max(nose, tail) + 10, top: this.startY - Heli.HIT_HEIGHT, bottom: this.startY + Heli.HIT_HEIGHT };
+    }
     const left = this.direction === 1 ? this.startX : this.startX - width;
     return { left, right: left + width, top: this.startY - Heli.HIT_HEIGHT, bottom: this.startY + Heli.HIT_HEIGHT };
   }
@@ -148,11 +185,24 @@ export default class Heli {
     this.tailRotation += 0.1;
 
     // Make the whole thing fly!
-    this.startX -= this.direction * this.speed;
+    if (this.flight) this.fly(this.flight);
+    else this.startX -= this.direction * this.speed;
 
     if (this.wentOffCanvas() || this.frameSinceExplosion > Heli.EXPLOSION_FRAMES) {
       this.isGone = true;
     }
+  }
+
+  private fly(flight: Flight): void {
+    if (this.isExploding || this.view.target === 'gunner') {
+      flight.step();
+      this.followFlight();
+      return;
+    }
+    // Back in the 2D view: turn until it flies like the others.
+    const isLevel = flight.level(this.direction === -1 ? FlightController.HELI_HEIGHT_LOW : FlightController.HELI_HEIGHT_HIGH);
+    this.followFlight();
+    if (isLevel) this.flight = null;
   }
 
   // Each frame there is a small chance a trooper will jump, but not near the
@@ -168,10 +218,12 @@ export default class Heli {
     // Troopers land on a grid, so they can stack (and be killed by a
     // trooper falling on top of them).
     const x = TrooperController.snapToGrid(this.centerX);
+    const z = this.flight ? TrooperController.snapToGrid(this.lane) : this.lane;
     const turretZone = Turret.BASE_SIZE / 2 + Heli.TURRET_MARGIN;
     if (x < Heli.JUMP_MARGIN || x > this.canvas.width - Heli.JUMP_MARGIN || Math.abs(x - this.canvas.centerX) < turretZone) return;
+    if (this.flight && (Math.abs(z) > LANDING_EDGE || Math.hypot(x - this.canvas.centerX, z) < LANDING_MIN_RADIUS)) return;
 
-    this.trooperController.createTrooper(x, this.startY + 40, this.lane);
+    this.trooperController.createTrooper(x, this.startY + 40, z);
     this.troopersDropped++;
     this.dropCooldown = Heli.DROP_COOLDOWN;
   }
@@ -186,7 +238,7 @@ export default class Heli {
       .filter((trooper) => !trooper.isGone
         && trooper.state !== 'assault'
         && Math.abs(trooper.x - this.centerX) <= Heli.DEBRIS_RADIUS
-        && (!this.isSpatialKill || Math.abs(trooper.z - this.z) <= Heli.DEBRIS_DEPTH_RADIUS)
+        && (!this.isSpatialKill || Math.abs(trooper.z - this.z) <= Heli.DEBRIS_RADIUS)
         // The debris passed the trooper since the previous frame.
         && trooper.y <= debrisY
         && trooper.y + Paratrooper.HEIGHT >= fromY)
@@ -195,6 +247,7 @@ export default class Heli {
 
   // Check if the heli flew over and went off canvas.
   wentOffCanvas = (): boolean => {
+    if (this.flight) return this.flight.hasLeft;
     return this.startX > this.canvas.width + Heli.START_CANVAS_OFFSET || this.startX < -Heli.START_CANVAS_OFFSET;
   }
 

@@ -6,7 +6,8 @@ import Turret from "./turret";
 import Score from "./score";
 import Effects from "./effects";
 import Sound from "./sound";
-import { heliLane } from "./depth";
+import { heliLane } from "./arena";
+import type ViewMode from "./view-mode";
 
 interface Assault {
   squad: Paratrooper[];
@@ -34,7 +35,13 @@ export default class TrooperController {
     readonly effects: Effects,
     readonly sound: Sound,
     readonly renderer: GameRenderer,
+    readonly view: ViewMode,
   ) { }
+
+  // In the 3D view, depth counts.
+  get isSpatial(): boolean {
+    return this.view.target === 'gunner';
+  }
 
   static snapToGrid(x: number): number {
     return Math.floor(x / TrooperController.GRID_SIZE) * TrooperController.GRID_SIZE;
@@ -76,33 +83,31 @@ export default class TrooperController {
     this.troopers.forEach((trooper) => this.renderer.trooper(trooper));
   }
 
-  createTrooper = (x: number, y: number, z = heliLane(1, 2)): void => {
+  createTrooper = (x: number, y: number, z = heliLane(1, 0)): void => {
     const trooper = window.game.container.get('paratrooper');
     trooper.x = x;
     trooper.y = y;
-    trooper.jumpY = y;
-    trooper.jumpZ = z;
+    trooper.z = z;
     this.troopers.push(trooper);
   }
 
-  // The y coordinate of whatever a falling trooper at x would land on.
-  surfaceAt = (x: number): number => {
-    const stack = this.landed.filter((trooper) => trooper.x === x).length;
-    return this.canvas.groundY - stack * Paratrooper.HEIGHT;
-  }
-
-  // For the gunner, who can't see the ground close to the turret.
-  drawHud = (): void => {
-    const warn = (count: number): string => (count >= TrooperController.ASSAULT_SQUAD_SIZE - 1 ? Canvas.PINK : Canvas.BLUE);
-    const { centerX } = this.canvas;
-    const [left, right] = [this.landedLeft.length, this.landedRight.length];
-    this.renderer.text(`L:${left}`, centerX - 240, 1147, 32, 'center', warn(left));
-    this.renderer.text(`R:${right}`, centerX + 240, 1147, 32, 'center', warn(right));
+  // The top of the highest stack a falling trooper would land on. In the 2D
+  // view that is any stack at the same x, in 3D only the one below him.
+  landingAt = ({ x, z }: Paratrooper): { surface: number, z: number } => {
+    const stacks = new Map<number, number>();
+    this.landed.filter((other) => other.x === x && (!this.isSpatial || other.z === z))
+      .forEach((other) => stacks.set(other.z, (stacks.get(other.z) ?? 0) + 1));
+    let highest = 0;
+    let depth = z;
+    stacks.forEach((count, stackZ) => {
+      if (count > highest) [highest, depth] = [count, stackZ];
+    });
+    return { surface: this.canvas.groundY - highest * Paratrooper.HEIGHT, z: depth };
   }
 
   // Where a landed trooper should be, given the troopers below him.
   restingY = (trooper: Paratrooper): number => {
-    const below = this.landed.filter((other) => other.x === trooper.x && other.landOrder < trooper.landOrder).length;
+    const below = this.landed.filter((other) => other.x === trooper.x && other.z === trooper.z && other.landOrder < trooper.landOrder).length;
     return this.canvas.groundY - (below + 1) * Paratrooper.HEIGHT;
   }
 
@@ -117,7 +122,7 @@ export default class TrooperController {
   // won't survive that either).
   crash = (trooper: Paratrooper): void => {
     this.landed
-      .filter((other) => other.x === trooper.x)
+      .filter((other) => other.x === trooper.x && (!this.isSpatial || other.z === trooper.z))
       .forEach((other) => this.kill(other, false));
     this.kill(trooper, false);
     this.sound.splat();
@@ -144,6 +149,8 @@ export default class TrooperController {
   startAssault = (troopers: Paratrooper[]): void => {
     const center = this.canvas.centerX;
     const direction = Math.sign(troopers[0].x - center);
+    // In 3D, watch it from the side where it happens.
+    this.view.overviewHeading = -direction * 0.65;
     // Right next to the turret base.
     const edgeX = center + direction * (Turret.BASE_SIZE / 2 + Paratrooper.WIDTH / 2 + 2);
     const ground = this.canvas.groundY;
@@ -151,8 +158,9 @@ export default class TrooperController {
 
     // The ones closest to the turret go first. They form a human tower
     // against the base, and the last one climbs over them onto the turret.
+    const distance = (t: Paratrooper): number => (this.isSpatial ? Math.hypot(t.x - center, t.z) : Math.abs(t.x - center));
     const squad = [...troopers]
-      .sort((a, b) => Math.abs(a.x - center) - Math.abs(b.x - center))
+      .sort((a, b) => distance(a) - distance(b))
       .slice(0, TrooperController.ASSAULT_SQUAD_SIZE);
 
     squad.forEach((trooper, i) => {
@@ -160,10 +168,10 @@ export default class TrooperController {
       const isLast = i === squad.length - 1;
       // Get off the stack (if standing on someone) and walk to the turret.
       const groundLevel = ground - Paratrooper.HEIGHT;
-      trooper.waypoints = [{ x: trooper.x, y: groundLevel }, { x: edgeX, y: groundLevel }];
+      trooper.waypoints = [{ x: trooper.x, y: groundLevel, z: trooper.z }, { x: edgeX, y: groundLevel, z: 0 }];
       trooper.waypoints.push(...(isLast
-        ? [{ x: edgeX, y: baseTop - Paratrooper.HEIGHT }, { x: center + direction * 40, y: baseTop - Paratrooper.HEIGHT }]
-        : [{ x: edgeX, y: ground - (i + 1) * Paratrooper.HEIGHT }]));
+        ? [{ x: edgeX, y: baseTop - Paratrooper.HEIGHT, z: 0 }, { x: center + direction * 40, y: baseTop - Paratrooper.HEIGHT, z: 0 }]
+        : [{ x: edgeX, y: ground - (i + 1) * Paratrooper.HEIGHT, z: 0 }]));
     });
 
     this.assault = { squad, step: 0 };

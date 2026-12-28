@@ -1,5 +1,5 @@
-// Pictures of one switch in the middle of a game, the gunner view, an assault
-// and the way back. Real keys and mouse, but the clock is driven by hand.
+// Pictures of one switch in the middle of a game, the 3D view, an assault
+// and the way back. Real keys, but the clock is driven by hand.
 //   node harness/shots.mjs [output directory]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,22 +9,25 @@ const OUT = process.argv[2] ?? path.join(ROOT, 'harness/out');
 fs.mkdirSync(OUT, { recursive: true });
 const { stop, browser } = await start({ port: 5296 });
 try {
-  const page = await (await browser.newContext({ viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 900, height: 760 }, deviceScaleFactor: 1.5 })).newPage();
   page.on('pageerror', (e) => console.error('PAGE ERROR', e.message));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall/.test(m.text())) console.error('CONSOLE', m.text()); });
   await page.addInitScript({ path: path.join(ROOT, 'harness/scenarios.js') });
   await page.goto('http://127.0.0.1:5296/index.html');
   await page.waitForFunction(() => window.game);
   await page.evaluate(() => window.harness.prepare(7));
-  const save = async (name) => { await page.locator('.stage canvas').screenshot({ path: path.join(OUT, `${name}.png`) }); };
-  const tick = (n) => page.evaluate((k) => window.harness.tick(k), n);
+  const save = async (name) => { await page.locator('.stage').screenshot({ path: path.join(OUT, `${name}.jpg`), type: "jpeg", quality: 85, animations: "disabled" }); };
+  // Only the last frame is rendered.
+  const tick = (n) => page.evaluate((k) => { window.harness.tick(k - 1, false); window.harness.tick(1); }, n);
 
   // A real game: the robot plays in 2D until it's busy.
   await page.evaluate(() => {
     const H = window.harness; const g = window.game;
-    H.autoplay(1);
     for (let i = 0; i < 30000; i++) {
-      H.autoplay(1);
+      if (g.state.phase === 'title' || g.state.phase === 'over') g.restart();
+      if (i % 40 === 0) g.barrel.rotate(Math.random() < 0.5 ? -1 : 1);
+      if (i % 11 === 0) { const d = g.barrel.rotateDirection; g.barrel.fire(); g.barrel.rotateDirection = d; }
+      H.tick(1, false);
       const air = g.trooperController.troopers.filter((t) => t.hasOpenChute);
       const helis = g.flightController.helis.filter((h) => !h.isExploding && Math.abs(h.startX - 800) < 600);
       const both = (list, x) => list.some((e) => x(e) < 800) && list.some((e) => x(e) > 800);
@@ -42,45 +45,39 @@ try {
     await save(`${String(i + 2).padStart(2, '0')}-move-frame${f}-s${s.toFixed(3)}`);
   }
   await tick(96 - at);
-  await save('11-gunner-arrived');
+  await save('11-arrived');
 
-  // The robot gunner: puts the real mouse on the lead marker.
-  const box = await page.locator('.stage canvas').boundingBox();
-  const play = async (frames, fire = true) => {
-    for (let i = 0; i < frames; i++) {
-      const aim = await page.evaluate((shoot) => {
-        const { gunner, flightController: f, trooperController: t } = window.game;
-        gunner.isFiring = false;
-        const pick = window.pickTarget ? window.pickTarget() : [...t.troopers.filter((p) => p.hasOpenChute && p.y > 450 && p.y < 760), ...f.bombs, ...f.jets, ...f.helis.filter((h) => !h.isExploding && Math.abs(h.startX - 800) < 750), ...t.troopers.filter((p) => p.state === 'falling' && p.y < 760)][0];
-        const all = window.listTargets(f, t).filter((q) => q.key === pick);
-        if (!all.length) return null;
-        const lead = gunner.leadFor(all[all.length - 1]);
-        window.wantsFire = shoot;
-        return { x: lead.x, y: lead.y };
-      }, fire);
-      if (aim) await page.mouse.move(box.x + aim.x / 1600 * box.width, box.y + aim.y / 1200 * box.height);
-      await page.evaluate((a) => { if (a && window.wantsFire && Math.hypot(window.game.gunner.crosshair.x - a.x, window.game.gunner.crosshair.y - a.y) < 6) window.game.gunner.isFiring = true; window.harness.tick(1); }, aim);
+  // A robot gunner that turns the gun straight to its marker.
+  const play = (frames, fire = true) => page.evaluate(async ([n, shoot]) => {
+    const { listTargets } = await import('/src/targets.ts');
+    const { gunner, view, flightController: f, trooperController: t } = window.game;
+    for (let i = 0; i < n; i++) {
+      const leads = listTargets(f, t).map(gunner.leadFor).filter((l) => l.point.y < 850).sort((a, b) => a.angle - b.angle);
+      const lead = leads.find((l) => f.bombs.includes(l.target.key)) ?? leads[0];
+      if (lead) {
+        const turn = Math.atan2(lead.direction.x, -lead.direction.z) - view.heading;
+        view.heading += Math.max(-0.035, Math.min(0.035, turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))));
+        view.elevation += Math.max(-0.018, Math.min(0.018, Math.asin(lead.direction.y) - view.elevation));
+      }
+      gunner.isFiring = shoot && gunner.isOnTarget;
+      window.harness.tick(1, i === n - 1);
     }
-  };
-  await page.evaluate(async () => { window.listTargets = (await import('/src/targets.ts')).listTargets; });
-  const info = () => page.evaluate(() => ({ score: window.game.score.score, wave: window.game.flightController.wave, phase: window.game.state.phase, helis: window.game.flightController.helis.length, troopers: window.game.trooperController.troopers.length, bullets: window.game.barrel.bullets.map((b) => b.rule) }));
-  console.log('arrived', await info());
-  for (let i = 0; i < 6; i++) { await play(25); await save(`12-gunner-play-${i + 1}`); console.log(i + 1, await info()); }
-  // Air attack.
+    gunner.isFiring = false;
+    return { score: window.game.score.score, helis: f.helis.length, troopers: t.troopers.length };
+  }, [frames, fire]);
+  for (let i = 1; i <= 8; i++) { console.log(i, await play(45)); await save(`12-play-${i}`); }
   await page.evaluate(() => { const f = window.game.flightController; f.helis = []; f.startPhase('jets', 'AIR ATTACK!'); f.intermission = 60; });
-  await tick(30); await save('13-gunner-banner');
-  await tick(30);
-  await page.evaluate(() => { window.pickTarget = () => window.game.flightController.bombs[0]; });
-  for (let i = 0; i < 400 && !(await page.evaluate(() => window.game.flightController.bombs.length && window.game.flightController.bombs[0].y > 200)); i++) await tick(1);
-  await play(6, false); await save('14-gunner-jet-and-bomb');
-  await play(30); console.log('bomb', await info()); await save('15-gunner-bomb-hit');
+  await tick(30); await save('13-banner'); await tick(31);
+  for (let i = 0; i < 600 && !(await page.evaluate(() => window.game.flightController.bombs.length)); i += 5) await tick(5);
+  for (let i = 1; i <= 3; i++) { await play(20, false); await save(`14-air-attack-${i}`); }
+  await play(60); await save('15-bomb');
   await page.keyboard.press('v');
-  await tick(48); await save('16-way-back-halfway');
-  await tick(48); await tick(1); await save('17-back-in-2d');
+  for (const f of [32, 32, 32]) { await tick(f); await save(`16-way-back-${await page.evaluate(() => window.game.view.s.toFixed(2))}`); }
+  await tick(12); await save('17-2d-turning'); await tick(100); await save('18-2d-again');
   await page.keyboard.press('v'); await tick(97);
-  // Assault, seen from the gunner view.
-  await page.evaluate(() => { const H = window.harness; window.game.flightController.bombs = []; window.game.flightController.jets = []; H.quiet(); H.land(500, 1); H.land(550, 1); H.land(600, 1); H.land(650, 1); });
-  await tick(40); await save('18-assault-a'); await tick(120); await save('19-assault-b'); await tick(190); await save('20-assault-c');
-  await page.evaluate(() => { for (let i = 0; i < 900 && window.game.state.phase === 'assault'; i++) window.harness.tick(1, false); }); await tick(25); await save('21-destroyed'); console.log(await info());
+  await page.evaluate(() => { const H = window.harness; const g = window.game; H.quiet(); g.view.heading = 2; [[500, 300], [550, -500], [600, 450], [650, -300]].forEach(([x, z]) => g.trooperController.land(H.trooper(x, 1072, 'open', { z }))); });
+  await tick(30); await save('19-assault-a'); await tick(300); await save('20-assault-b');
+  await page.evaluate(() => { for (let i = 0; i < 2000 && window.game.state.phase === 'assault'; i++) window.harness.tick(1, false); });
+  await tick(25); await save('21-destroyed');
   await page.screenshot({ path: path.join(OUT, '22-page.png') });
 } finally { await stop(); }

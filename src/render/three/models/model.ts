@@ -1,12 +1,21 @@
 import { BufferGeometry, Mesh, Object3D, Scene, ShaderMaterial } from "three";
 import PaintOrder, { Painted } from "../paint-order";
 import { createSolidMaterial } from "../materials";
+import { FLAT_VIEW, smooth, ViewState } from "../../view-projection";
 
 // Everything the models share.
 export class ModelContext {
-  // Fades out where aircraft appear and disappear, just outside the 2D view.
-  readonly solid = createSolidMaterial(true);
-  readonly ground = createSolidMaterial(false);
+  readonly solid = createSolidMaterial('object');
+  readonly ground = createSolidMaterial('ground');
+  readonly grid = createSolidMaterial('grid');
+  // The camera, for what looks different outside the 2D view.
+  view: ViewState = FLAT_VIEW;
+
+  setView(view: ViewState): void {
+    this.view = view;
+    this.solid.uniforms.uVolume.value = smooth(view.s * 5);
+  }
+
   constructor(readonly scene: Scene, readonly order: PaintOrder) { }
 }
 
@@ -29,8 +38,12 @@ export abstract class Model<T> {
 
   abstract sync(entity: T): void;
 
-  protected add(geometry: BufferGeometry, parent: Object3D = this.root): Mesh & Painted {
-    const mesh = paintable(new Mesh(geometry, this.material), this.material, this.context.order);
+  // What also depends on the view. During the camera move only this is called:
+  // the entity may have moved on since it was drawn, so don't read its position.
+  look(_entity: T): void { }
+
+  protected add(geometry: BufferGeometry, parent: Object3D = this.root, material = this.material): Mesh & Painted {
+    const mesh = paintable(new Mesh(geometry, material), material, this.context.order);
     this.meshes.push(mesh);
     parent.add(mesh);
     return mesh;
@@ -67,18 +80,23 @@ export class ModelPool<T extends object> {
       this.context.scene.add(model.root);
     }
     model.sync(entity);
-    model.root.position.z = this.zOf(entity);
+    model.root.position.z += this.zOf(entity);
+    model.look(entity);
     model.takeSlots();
     this.drawn.add(entity);
   }
 
-  // Update a model outside a frame. It keeps its place in the paint order.
-  resync(entity: T): void {
-    this.models.get(entity)?.sync(entity);
+  // Update the models outside a frame. They keep their place in the paint order.
+  resync(): void {
+    this.models.forEach((model, entity) => model.look(entity));
   }
 
   rootOf(entity: T): Object3D | undefined {
     return this.models.get(entity)?.root;
+  }
+
+  get entities(): T[] {
+    return [...this.models.keys()];
   }
 
   forEach(visit: (model: Model<T>) => void): void {

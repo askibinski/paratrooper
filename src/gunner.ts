@@ -1,59 +1,66 @@
+import Canvas from "./canvas";
+import ViewMode, { View } from "./view-mode";
+import GameState from "./game-state";
 import Barrel from "./barrel";
 import Bullet from "./bullet";
-import Canvas from "./canvas";
-import type { Point3 } from "./depth";
-import { Direction, directionTo, flatDirection, slerp } from "./direction";
 import FlightController from "./flight-controller";
-import GameState from "./game-state";
-import { pointAtDepth, project } from "./render/view-projection";
-import Sight from "./sight";
-import { listTargets, Target } from "./targets";
 import TrooperController from "./trooper-controller";
+import type Sight from "./sight";
+import type Radar from "./radar";
+import { clamp, Point3 } from "./arena";
+import { angleBetween, Direction, directionTo, flatDirection, gunDirection, slerp } from "./direction";
+import { listTargets, Target } from "./targets";
 import { contains, isTyping } from "./utils";
-import ViewMode, { View } from "./view-mode";
 
 interface Lead {
   target: Target;
   // Where a shot fired now would meet the target.
   point: Point3;
-  // The same, on the screen.
-  x: number;
-  y: number;
+  direction: Direction;
+  // Between the gun and that direction.
+  angle: number;
 }
 
-const ARROWS: Record<string, [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
+type Turn = 'left' | 'right' | 'up' | 'down';
+
+const KEYS: Record<string, Turn> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
 };
 
-// The player behind the gun: aims with a crosshair and fires into the depth.
+const DEGREE = Math.PI / 180;
+
+// The player behind the gun: turns it around with the keys, looks where it
+// points and fires into the depth.
 export default class Gunner {
 
-  // Movement of the crosshair with the arrow keys, in pixels per frame.
-  static readonly KEY_SPEED = 12;
-  // Depth of the aim when there is no target nearby.
-  static readonly DEFAULT_DEPTH = -850;
-  // How close to the crosshair (in pixels) a target must be to set the depth,
-  // and how much closer another one must be to take over.
-  static readonly LOCK_RADIUS = 250;
-  static readonly LOCK_ADVANTAGE = 40;
-  // The lead marker is what you aim at, so it counts more than the target itself.
-  static readonly MARKER_ADVANTAGE = 60;
-  // The barrel follows the crosshair by this part of the difference per frame.
-  static readonly FOLLOW = 0.45;
+  // Radians per frame. A tap turns a little, holding the key goes faster.
+  static readonly TURN_SPEED = 2.1 * DEGREE;
+  static readonly LIFT_SPEED = 1.1 * DEGREE;
+  static readonly START_SPEED = 0.2 * DEGREE;
+  static readonly TURN_ACCELERATION = 0.075 * DEGREE;
+  static readonly LIFT_ACCELERATION = 0.05 * DEGREE;
+  static readonly MAX_ELEVATION = 86 * DEGREE;
+  // When coming from the 2D view.
+  static readonly START_ELEVATION = 24 * DEGREE;
+  // Targets this close to the aim get a marker.
+  static readonly MARK_ANGLE = 16 * DEGREE;
+  // The marker stays with its target, unless another one is this much closer.
+  static readonly MARK_ADVANTAGE = 2 * DEGREE;
+  // Keys are less precise than a mouse: this close to the marker is a hit.
+  static readonly ASSIST_ANGLE = 2.4 * DEGREE;
+  static readonly DEFAULT_DISTANCE = 800;
 
-  crosshair = { x: 800, y: 400 };
   lead: Lead | null = null;
   // Fire is held down.
   isFiring = false;
-  // The crosshair points lower than the barrel can go.
-  isTooLow = false;
-  private direction: Direction = flatDirection(0);
-  // Without moving the crosshair, the 2D view gets its gun back as it was.
+  private turnSpeed = 0;
+  private liftSpeed = 0;
+  // Without turning the gun, the 2D view gets its gun back as it was.
   private hasAimed = false;
-  private readonly keys = new Set<string>();
+  private readonly held = new Set<Turn>();
 
   constructor(
     readonly canvas: Canvas,
@@ -63,32 +70,48 @@ export default class Gunner {
     readonly flightController: FlightController,
     readonly trooperController: TrooperController,
     readonly sight: Sight,
+    readonly radar: Radar,
   ) {
     view.onSwitch = this.switchView;
     window.addEventListener('keydown', this.handleKey);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.release);
     this.canvas.element.addEventListener('pointerdown', this.handlePointerDown);
-    window.addEventListener('pointermove', this.handlePointerMove);
-    window.addEventListener('pointerup', () => (this.isFiring = false));
-    window.addEventListener('pointercancel', () => (this.isFiring = false));
+    window.addEventListener('pointerup', this.release);
+    window.addEventListener('pointercancel', this.release);
   }
 
-  private get pivot(): Point3 {
+  get pivot(): Point3 {
     const { pivotX, pivotY } = this.barrel.turret;
     return { x: pivotX, y: pivotY, z: 0 };
   }
 
+  get direction(): Direction {
+    return gunDirection(this.view.heading, this.view.elevation);
+  }
+
+  // What the gun points at, at the distance of the marked target.
+  get aimPoint(): Point3 {
+    const { pivot, direction: d } = this;
+    const { x, y, z } = this.lead?.point ?? { ...pivot, z: Gunner.DEFAULT_DISTANCE };
+    const distance = Math.hypot(x - pivot.x, y - pivot.y, z);
+    return { x: pivot.x + d.x * distance, y: pivot.y - d.y * distance, z: d.z * distance };
+  }
+
+  get isOnTarget(): boolean {
+    return !!this.lead && this.lead.angle < Gunner.ASSIST_ANGLE;
+  }
+
   private release = (): void => {
-    this.keys.clear();
+    this.held.clear();
     this.isFiring = false;
   }
 
   handleKey = (e: KeyboardEvent): void => {
     if (isTyping() || !this.view.isGunner || this.state.paused) return;
-    if (e.code in ARROWS) {
+    if (e.code in KEYS) {
       e.preventDefault();
-      this.keys.add(e.code);
+      this.held.add(KEYS[e.code]);
     }
     else if (e.code === 'Space') {
       e.preventDefault();
@@ -98,45 +121,32 @@ export default class Gunner {
   }
 
   handleKeyUp = (e: KeyboardEvent): void => {
-    this.keys.delete(e.code);
+    if (e.code in KEYS) this.held.delete(KEYS[e.code]);
     if (e.code === 'Space') this.isFiring = false;
   }
 
+  // Touch: hold the sides to turn, the top or bottom to aim higher or lower,
+  // the middle to shoot.
   handlePointerDown = (e: PointerEvent): void => {
     if (!this.view.isGunner || this.state.paused || this.state.phase === 'title') return;
     e.preventDefault();
-    this.pointAt(e);
-    this.isFiring = true;
-  }
-
-  handlePointerMove = (e: PointerEvent): void => {
-    if (!this.view.isGunner || this.state.paused) return;
-    this.pointAt(e);
-  }
-
-  private pointAt(e: PointerEvent): void {
     const rect = this.canvas.element.getBoundingClientRect();
-    this.moveCrosshair((e.clientX - rect.left) / rect.width * this.canvas.width, (e.clientY - rect.top) / rect.height * this.canvas.height);
-  }
-
-  moveCrosshair = (x: number, y: number): void => {
-    this.crosshair.x = Math.min(this.canvas.width, Math.max(0, x));
-    this.crosshair.y = Math.min(this.canvas.groundY, Math.max(0, y));
-    this.hasAimed = true;
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    if (x < 1 / 3) this.held.add('left');
+    else if (x > 2 / 3) this.held.add('right');
+    else if (y < 1 / 3) this.held.add('up');
+    else if (y > 2 / 3) this.held.add('down');
+    else this.isFiring = true;
   }
 
   switchView = (target: View): void => {
     this.release();
+    this.turnSpeed = this.liftSpeed = 0;
     if (target === 'flat' || this.view.t > 0) return;
 
-    // Keep aiming at the same part of the sky: the point where the 2D shot
-    // would leave the playfield, but as far away as the aircraft.
-    const angle = this.barrel.position * Math.PI;
-    const { x, y, z } = flatDirection(angle);
-    const length = Math.min(653 / Math.max(1e-9, y), 700 / Math.max(1e-9, Math.abs(x)));
-    const point = { x: this.pivot.x + x * length, y: this.pivot.y - y * length, z: z + Gunner.DEFAULT_DEPTH };
-    this.direction = directionTo(this.pivot, point);
-    this.crosshair = project(1, point);
+    this.view.heading = 0;
+    this.view.elevation = Gunner.START_ELEVATION;
     this.hasAimed = false;
     this.lead = null;
     this.sight.announce();
@@ -145,7 +155,7 @@ export default class Gunner {
 
   // Shots fired in the 2D view have no depth of their own: they hit at every
   // depth. In 3D that would look like a miss, so each of them gets a course
-  // towards what it is going to hit. The 2D rule still decides.
+  // towards what it is going to hit.
   private predictFlatShots(): void {
     const targets = listTargets(this.flightController, this.trooperController);
     this.barrel.bullets.filter((bullet) => bullet.needsCourse).forEach((bullet) => {
@@ -163,25 +173,42 @@ export default class Gunner {
           return;
         }
       }
-      const distance = 653 / Math.max(0.2, dy);
-      bullet.setCourse({ x: this.pivot.x + dx * distance, y: this.pivot.y - dy * distance, z: Gunner.DEFAULT_DEPTH });
+      bullet.setCourse({ x: this.pivot.x + dx, y: this.pivot.y - dy, z: 0 });
     });
   }
 
   // Every frame of the game, before the barrel.
   run = (): void => {
-    if (this.view.isGunner) {
-      this.keys.forEach((key) => {
-        const [x, y] = ARROWS[key];
-        this.moveCrosshair(this.crosshair.x + x * Gunner.KEY_SPEED, this.crosshair.y + y * Gunner.KEY_SPEED);
-      });
-      this.aim();
+    this.view.follow();
+    if (this.view.isGunner && this.view.overview === 0) {
+      this.steer();
+      this.lead = this.findLead();
       // The 2D view gets the same direction, projected on its plane.
       if (this.hasAimed) this.barrel.position = Math.atan2(this.direction.x, this.direction.y) / Math.PI;
       this.barrel.rotateDirection = 0;
     }
+    else this.lead = null;
     this.turnBarrel();
-    if (this.view.isGunner && this.isFiring) this.barrel.fire();
+    if (this.view.isGunner && this.isFiring) {
+      this.barrel.fire(this.isOnTarget && this.lead ? this.lead.direction : this.direction);
+    }
+  }
+
+  private steer(): void {
+    const axis = (minus: Turn, plus: Turn): number => Number(this.held.has(plus)) - Number(this.held.has(minus));
+    const faster = (speed: number, direction: number, acceleration: number, max: number): number => {
+      // Stops at once, so you can aim.
+      if (direction === 0) return 0;
+      const from = speed * direction > 0 ? Math.abs(speed) : Gunner.START_SPEED;
+      return direction * Math.min(max, from + acceleration);
+    };
+    this.turnSpeed = faster(this.turnSpeed, axis('left', 'right'), Gunner.TURN_ACCELERATION, Gunner.TURN_SPEED);
+    this.liftSpeed = faster(this.liftSpeed, axis('down', 'up'), Gunner.LIFT_ACCELERATION, Gunner.LIFT_SPEED);
+    if (this.turnSpeed === 0 && this.liftSpeed === 0) return;
+    this.hasAimed = true;
+    this.view.heading += this.turnSpeed;
+    // Like in the 2D view, the gun can't point below the horizon.
+    this.view.elevation = clamp(this.view.elevation + this.liftSpeed, 0, Gunner.MAX_ELEVATION);
   }
 
   // The gun has one direction for the 2D view and one for the gunner view, and
@@ -191,45 +218,39 @@ export default class Gunner {
     this.barrel.direction = slerp(flatDirection(this.barrel.position * Math.PI), this.direction, this.view.s);
   }
 
-  drawSight = (): void => this.sight.draw(this);
-
-  private aim(): void {
-    this.lead = this.findLead();
-    const depth = this.lead?.point.z ?? Gunner.DEFAULT_DEPTH;
-    const point = pointAtDepth(1, this.crosshair.x, this.crosshair.y, depth);
-    this.isTooLow = point.y > this.pivot.y;
-    this.direction = slerp(this.direction, directionTo(this.pivot, point), Gunner.FOLLOW);
+  drawInstruments = (): void => {
+    this.sight.draw(this);
+    this.radar.draw(this.barrel.turret);
   }
 
   // Where to shoot to hit a moving target.
   leadFor = (target: Target): Lead => {
+    const { pivot } = this;
     let frames = 0;
     for (let i = 0; i < 8; i++) {
       // A shot moves before its target does, hence one frame less.
       const { x, y, z } = target.at(Math.max(0, frames - 1));
-      frames = Math.hypot(x - this.pivot.x, y - this.pivot.y, z) / Bullet.SPATIAL_SPEED;
+      frames = Math.hypot(x - pivot.x, y - pivot.y, z) / Bullet.SPATIAL_SPEED;
     }
     const point = target.at(Math.max(0, frames - 1));
-    return { target, point, ...project(1, point) };
+    const direction = directionTo(pivot, point);
+    return { target, point, direction, angle: angleBetween(this.direction, direction) };
   }
 
-  // A crosshair is only a line of sight. The depth on that line comes from the
-  // target the player is most likely aiming at.
+  // The target the player is most likely aiming at.
   private findLead(): Lead | null {
-    const { x, y } = this.crosshair;
     let best: Lead | null = null;
-    let bestDistance = Gunner.LOCK_RADIUS;
+    let bestAngle = Gunner.MARK_ANGLE;
+    const current = this.lead?.target;
     listTargets(this.flightController, this.trooperController).forEach((target) => {
       const lead = this.leadFor(target);
+      // The gun can't point that low.
       if (lead.point.y > this.pivot.y) return;
-      const now = project(1, target.at(0));
-      const current = this.lead?.target;
       const isCurrent = current?.key === target.key && current.part === target.part;
-      const distance = Math.min(Math.hypot(lead.x - x, lead.y - y), Math.hypot(now.x - x, now.y - y) + Gunner.MARKER_ADVANTAGE)
-        - (isCurrent ? Gunner.LOCK_ADVANTAGE : 0);
-      if (distance < bestDistance) {
+      const angle = lead.angle - (isCurrent ? Gunner.MARK_ADVANTAGE : 0);
+      if (angle < bestAngle) {
         best = lead;
-        bestDistance = distance;
+        bestAngle = angle;
       }
     });
     return best;

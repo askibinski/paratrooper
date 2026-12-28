@@ -1,9 +1,13 @@
-import { CanvasTexture, LinearFilter, Mesh, NoColorSpace, Object3D, PlaneGeometry, Quaternion } from "three";
+import { Camera, CanvasTexture, LinearFilter, Mesh, NoColorSpace, Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
 import Canvas from "../../canvas";
 import { createTextMaterial } from "./materials";
 import { ModelContext, paintable } from "./models/model";
 import { Painted } from "./paint-order";
+import { FLAT_VIEW, poseAt } from "../view-projection";
 import { toWorldX, toWorldY } from "./world";
+
+// The middle of the screen in the 2D view.
+const FLAT_CENTER = poseAt(FLAT_VIEW);
 
 export interface TextStyle {
   size: number;
@@ -36,6 +40,8 @@ export const createCanvasTexture = (canvas: HTMLCanvasElement): CanvasTexture =>
 class WorldText {
 
   readonly root = new Object3D();
+  // Its place in the 2D view.
+  readonly anchor = new Vector3();
   private readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
   private readonly texture: CanvasTexture;
@@ -73,7 +79,8 @@ class WorldText {
       this.texture.needsUpdate = true;
     }
 
-    this.root.position.set(toWorldX(x), toWorldY(y), z);
+    this.anchor.set(toWorldX(x), toWorldY(y), z);
+    this.root.position.copy(this.anchor);
     this.mesh.position.set(-fractionX, fractionY, 0);
     this.material.uniforms.opacity.value = alpha;
     this.mesh.slot = this.mesh.renderOrder = this.context.order.nextSlot();
@@ -119,6 +126,15 @@ export default class WorldTexts {
     this.texts.forEach((text, key) => {
       if (!this.drawn.has(key)) this.remove(key, text);
     });
+  }
+
+  // Moves a text along with the camera: always at the same place on the screen,
+  // which is where the 2D view has it.
+  attach(key: unknown, camera: Camera): void {
+    const text = this.texts.get(key);
+    if (!text) return;
+    const { x, y, z } = text.anchor;
+    text.root.position.set(x, y - FLAT_CENTER.height, z - FLAT_CENTER.z).applyQuaternion(camera.quaternion).add(camera.position);
   }
 
   faceCamera(orientation: Quaternion): void {

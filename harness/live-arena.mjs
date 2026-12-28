@@ -1,6 +1,6 @@
-// The production build with the real loop, real keys and a real mouse: frame
+// The production build with the real loop, real keys: frame
 // times in the 2D view, during the move and behind the gun.
-//   node harness/live-gunner.mjs [chrome flags]
+//   node harness/live-arena.mjs [chrome flags]
 import { preview } from 'vite';
 import { chromium } from 'playwright-core';
 import { ROOT } from './browser.mjs';
@@ -28,14 +28,13 @@ try {
   };
   await measure('2D', 5000);
   await measure('move', 0, async () => { await page.click('#view'); await page.waitForFunction(() => window.game.view.isGunner, null, { timeout: 60000 }); });
-  const box = await page.locator('canvas').boundingBox();
   await measure('gunner', 0, async () => {
-    await page.mouse.move(box.x + 400, box.y + 100); await page.mouse.down();
-    for (let i = 0; i < 100; i++) { await page.mouse.move(box.x + 400 + 300 * Math.sin(i / 8), box.y + 60 + 30 * Math.cos(i / 5)); await page.waitForTimeout(50); }
-    await page.mouse.up();
+    await page.keyboard.down('Space');
+    for (const key of ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowRight']) { await page.keyboard.down(key); await page.waitForTimeout(800); await page.keyboard.up(key); }
+    await page.keyboard.up('Space');
   });
-  await page.keyboard.down('ArrowLeft'); await page.keyboard.down('Space'); await page.waitForTimeout(400); await page.keyboard.up('ArrowLeft'); await page.keyboard.up('Space');
-  console.log('keys', JSON.stringify(await page.evaluate(() => ({ x: window.game.gunner.crosshair.x, shots: window.game.barrel.bullets.length }))));
+  console.log('keys', JSON.stringify(await page.evaluate(() => { const { heading, elevation } = window.game.view; return { heading, elevation, shots: window.game.barrel.bullets.length }; })));
   await page.keyboard.press('v'); await page.waitForFunction(() => window.game.view.isFlat, null, { timeout: 60000 });
+  await measure('2D again', 3000);
   console.log('errors', errors);
 } finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }

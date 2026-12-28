@@ -50,12 +50,6 @@ canvas {
   user-select: none;
 }
 
-/* Behind the gun: the crosshair replaces the pointer, and a finger aims. */
-canvas.gunner {
-  cursor: none;
-  touch-action: none;
-}
-
 /* On top of the picture on the canvas (inside its border). */
 .sight {
   position: absolute;
@@ -63,6 +57,18 @@ canvas.gunner {
   left: 1px;
   width: calc(min(800px, calc(100vw - 32px)) - 2px);
   aspect-ratio: 4 / 3;
+  pointer-events: none;
+}
+
+/* A canvas as well, so more specific than the rules for the game itself. */
+.stage .radar {
+  position: absolute;
+  top: 1.5%;
+  left: 1.2%;
+  width: 17%;
+  aspect-ratio: 1;
+  border: 0;
+  background: none;
   pointer-events: none;
 }
 

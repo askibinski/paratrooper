@@ -21,6 +21,7 @@ import Highscores from "./highscores";
 import ViewMode from "./view-mode";
 import Sight from "./sight";
 import Gunner from "./gunner";
+import Radar from "./radar";
 
 export interface ServiceMap {
   canvas: Canvas;
@@ -44,6 +45,7 @@ export interface ServiceMap {
   view: ViewMode;
   sight: Sight;
   gunner: Gunner;
+  radar: Radar;
 }
 
 export default (): Container<ServiceMap> => {
@@ -61,14 +63,15 @@ export default (): Container<ServiceMap> => {
   container.singleton('turret', Turret, ['canvas', 'state', 'effects', 'sound', 'renderer']);
   container.singleton('barrel', Barrel, ['canvas', 'turret', 'state', 'sound', 'renderer', 'view']);
   container.singleton('sight', Sight, ['canvas', 'view', 'state']);
-  container.singleton('gunner', Gunner, ['canvas', 'view', 'state', 'barrel', 'flightController', 'trooperController', 'sight']);
-  container.singleton('flightController', FlightController, ['canvas', 'state', 'turret', 'sound', 'renderer']);
-  container.singleton('trooperController', TrooperController, ['canvas', 'state', 'turret', 'score', 'effects', 'sound', 'renderer']);
+  container.singleton('radar', Radar, ['canvas', 'view', 'state', 'flightController', 'trooperController']);
+  container.singleton('gunner', Gunner, ['canvas', 'view', 'state', 'barrel', 'flightController', 'trooperController', 'sight', 'radar']);
+  container.singleton('flightController', FlightController, ['canvas', 'state', 'turret', 'sound', 'renderer', 'view']);
+  container.singleton('trooperController', TrooperController, ['canvas', 'state', 'turret', 'score', 'effects', 'sound', 'renderer', 'view']);
   container.singleton('fps', FPS, ['canvas', 'renderer']);
-  container.singleton('overlay', Overlay, ['canvas', 'state', 'highscores', 'score', 'sound', 'renderer']);
-  container.register('bullet', Bullet, ['canvas', 'turret', 'flightController', 'trooperController', 'score', 'effects', 'sound', 'renderer']);
-  container.register('heli', Heli, ['canvas', 'trooperController', 'state', 'renderer']);
-  container.register('jet', Jet, ['canvas', 'flightController', 'state', 'renderer']);
+  container.singleton('overlay', Overlay, ['canvas', 'state', 'highscores', 'score', 'sound', 'renderer', 'view']);
+  container.register('bullet', Bullet, ['canvas', 'turret', 'flightController', 'trooperController', 'score', 'effects', 'sound', 'renderer', 'view']);
+  container.register('heli', Heli, ['canvas', 'trooperController', 'state', 'renderer', 'view']);
+  container.register('jet', Jet, ['canvas', 'flightController', 'state', 'renderer', 'view']);
   container.register('bomb', Bomb, ['renderer']);
   container.register('paratrooper', Paratrooper, ['trooperController']);
 

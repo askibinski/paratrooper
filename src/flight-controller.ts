@@ -5,6 +5,8 @@ import Bomb from "./bomb";
 import Canvas from "./canvas";
 import GameState from "./game-state";
 import Turret from "./turret";
+import Flight from "./flight";
+import type ViewMode from "./view-mode";
 import Sound from "./sound";
 import { getRndInteger } from "./utils";
 
@@ -22,6 +24,10 @@ export default class FlightController {
   static readonly MAX_JETS_AT_ONCE = 2;
   // Pause between phases, during which the banner is shown.
   static readonly INTERMISSION = 150;
+  // In the 3D view the way through the arena is longer.
+  static readonly SPATIAL_SPEED = 1.15;
+  static readonly SPATIAL_JET_SPEED = 11;
+  static readonly SPATIAL_BOMB_SPEED = 1.1;
 
   helis: Heli[] = [];
   jets: Jet[] = [];
@@ -36,7 +42,7 @@ export default class FlightController {
   private heliDelay = new Map<number, number>();
   private jetDelay = 0;
 
-  constructor(readonly canvas: Canvas, readonly state: GameState, readonly turret: Turret, readonly sound: Sound, readonly renderer: GameRenderer) {
+  constructor(readonly canvas: Canvas, readonly state: GameState, readonly turret: Turret, readonly sound: Sound, readonly renderer: GameRenderer, readonly view: ViewMode) {
     this.reset();
   }
 
@@ -82,7 +88,16 @@ export default class FlightController {
     this.jetDelay = 0;
   }
 
+  private get isSpatial(): boolean {
+    return this.view.target === 'gunner';
+  }
+
   run = (): void => {
+    if (this.isSpatial) {
+      this.helis.filter((heli) => !heli.isExploding).forEach((heli) => heli.takeOff());
+      this.jets.forEach((jet) => jet.takeOff());
+    }
+
     if (this.state.isPlaying) {
       this.spawn();
     }
@@ -144,6 +159,9 @@ export default class FlightController {
     const heli = window.game.container.get('heli');
     heli.launch(direction, direction === -1 ? FlightController.HELI_HEIGHT_LOW : FlightController.HELI_HEIGHT_HIGH, this.spawned);
     heli.speed = this.heliSpeed;
+    if (this.isSpatial) {
+      heli.enter(Flight.enter(this.heliSpeed * FlightController.SPATIAL_SPEED, getRndInteger(180, 420), 120, 450));
+    }
     heli.maxTroopers = this.troopersPerHeli;
     this.helis.push(heli);
     this.spawned++;
@@ -159,6 +177,9 @@ export default class FlightController {
 
     const jet = window.game.container.get('jet');
     jet.launch(getRndInteger(0, 2) ? -1 : 1, this.spawned);
+    if (this.isSpatial) {
+      jet.enter(Flight.enter(FlightController.SPATIAL_JET_SPEED, getRndInteger(40, 200), 60, 260));
+    }
     this.jets.push(jet);
     this.spawned++;
     this.jetDelay = getRndInteger(60, 150);
@@ -166,7 +187,7 @@ export default class FlightController {
 
   dropBomb = (x: number, y: number, z = 0): void => {
     const bomb = window.game.container.get('bomb');
-    bomb.launch(x, y, this.turret.pivotX, this.turret.pivotY, this.bombSpeed, z);
+    bomb.launch(x, y, this.turret.pivotX, this.turret.pivotY, this.bombSpeed * (this.isSpatial ? FlightController.SPATIAL_BOMB_SPEED : 1), z, this.isSpatial);
     this.bombs.push(bomb);
     this.sound.bombDrop();
   }

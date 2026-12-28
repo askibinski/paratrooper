@@ -1,13 +1,15 @@
 // Compares every scene of the original game with the new renderers.
 // Set REAL_GPU=1 to use the graphics card instead of software rendering.
-//   node harness/parity.mjs [--scenes=text] [--frames=9000] [--every=150]
+//   node harness/parity.mjs [--scenes=regex] [--frames=9000] [--every=150]
+//     [--variants=regex] [--port=5291]
+// To save time, run parts at the same time: each needs its own two ports.
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { ROOT, start } from './browser.mjs';
 import { compare, decode } from './compare.mjs';
 
-const option = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
+const option = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 // What to compare with the original game (drawn by the GPU rasterizer of Chrome).
 const VARIANTS = {
   // The unchanged original again, with the software rasterizer of Chrome. This
@@ -28,8 +30,12 @@ fs.mkdirSync(OUT, { recursive: true });
 // Too heavy for the graphics card of a computer that is in use.
 if (process.env.REAL_GPU) delete VARIANTS['three aa=4'];
 
-const gpu = await start();
-const cpu = await start({ port: 5292, args: ['--disable-accelerated-2d-canvas'] });
+const only = new RegExp(option('variants', ''));
+for (const name of Object.keys(VARIANTS)) if (!only.test(name)) delete VARIANTS[name];
+const port = Number(option('port', 5291));
+
+const gpu = await start({ port });
+const cpu = await start({ port: port + 1, args: ['--disable-accelerated-2d-canvas'] });
 const stop = async () => { await gpu.stop(); await cpu.stop(); };
 const open = async ({ url, cpu: useCpu, randomZ, mix }) => {
   const page = await (useCpu ? cpu : gpu).open(url);
@@ -47,9 +53,9 @@ const report = (scene, variant, r, same) => {
 };
 
 try {
-  const filter = option('scenes', '');
+  const filter = new RegExp(option('scenes', ''));
   const probe = await open(REFERENCE);
-  const names = (await probe.evaluate(() => Object.keys(window.harness.scenes))).filter((n) => n.includes(filter));
+  const names = (await probe.evaluate(() => Object.keys(window.harness.scenes))).filter((n) => filter.test(n));
   await probe.close();
 
   const run = async (options, scene) => {
@@ -101,4 +107,4 @@ try {
 } finally {
   await stop();
 }
-fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
+fs.writeFileSync(path.join(OUT, `results-${port}.json`), JSON.stringify(results, null, 1));

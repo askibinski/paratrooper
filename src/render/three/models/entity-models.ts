@@ -5,7 +5,7 @@ import Bomb from "../../../bomb";
 import Bullet from "../../../bullet";
 import Jet, { JET_COLORS, JET_SPRITE } from "../../../jet";
 import Paratrooper from "../../../paratrooper";
-import { box, disc, dome, merge, sphere, stroke, tube } from "../geometry";
+import { box, disc, dome, merge, plate, sculpt, sphere, stroke, tube } from "../geometry";
 import { toWorldX, toWorldY } from "../world";
 import { Model, ModelContext } from "./model";
 
@@ -19,6 +19,8 @@ const bulletGeometry = lazy(() => box(Canvas.WHITE, -Bullet.SIZE / 2, -Bullet.SI
 
 export class BulletModel extends Model<Bullet> {
 
+  private drawn = { x: 0, y: 0 };
+
   constructor(context: ModelContext) {
     super(context);
     this.add(bulletGeometry());
@@ -26,6 +28,13 @@ export class BulletModel extends Model<Bullet> {
 
   sync(bullet: Bullet): void {
     this.root.position.set(toWorldX(bullet.x), toWorldY(bullet.y), 0);
+    this.drawn = { x: bullet.x, y: bullet.y };
+  }
+
+  // Gets its course at the start of the camera move.
+  look(bullet: Bullet): void {
+    const depth = bullet.courseDepth(this.drawn.x, this.drawn.y);
+    if (depth !== null) this.root.position.z = depth;
   }
 
 }
@@ -42,6 +51,9 @@ export class BarrelModel extends Model<Barrel> {
     const { turret } = barrel;
     if (this.meshes.length === 0) this.add(barrelGeometry(turret.twh));
     this.root.position.set(toWorldX(turret.pivotX), toWorldY(turret.pivotY), 0);
+  }
+
+  look(barrel: Barrel): void {
     const { view, direction } = barrel;
     if (view.isFlat) {
       this.root.rotation.set(0, 0, -barrel.position * Math.PI);
@@ -56,17 +68,57 @@ export class BarrelModel extends Model<Barrel> {
 
 }
 
-// The sprite, with a cube for every pixel (merged per run of one color).
+const PIXEL = Jet.PIXEL_SIZE;
+// Rows of the sprite.
+const FUSELAGE_TOP = 4;
+const WING_ROW = 7;
+const TAIL_ROW = 9;
+const pixels = (count: number): number => count * PIXEL;
+const rowY = (row: number): number => row * PIXEL - Jet.HEIGHT / 2;
+
+// Half of the width of the fuselage around a sprite pixel: round in cross
+// section, with a sharp nose and a narrower tail.
+const fuselageWidth = (row: number, col: number): number => {
+  const height = (row - (WING_ROW - 0.4)) / 3.2;
+  const round = Math.sqrt(Math.max(0.12, 1 - height * height));
+  const taper = Math.min(1, 0.3 + (col - 1) * 0.09, 1 - (col - 17) * 0.05);
+  return 15 * round * taper;
+};
+
+// The sprite again, but every pixel is as deep as the aircraft is wide there.
+// Its silhouette is the sprite; the wings are the stripe, seen from the side.
 const jetGeometry = lazy(() => {
-  const size = Jet.PIXEL_SIZE;
   const boxes: BufferGeometry[] = [];
   JET_SPRITE.forEach((row, rowIndex) => {
     for (let col = 0; col < row.length; col++) {
       const color = JET_COLORS[row[col]];
       if (!color) continue;
-      const start = col;
-      while (row[col + 1] === row[start]) col++;
-      boxes.push(box(color, start * size, rowIndex * size - Jet.HEIGHT / 2, (col - start + 1) * size, size, 20));
+      const isFuselage = rowIndex >= FUSELAGE_TOP && col < 25;
+      const isFlame = color === Canvas.PINK && col > 24;
+      const depth = isFuselage ? 2 * fuselageWidth(rowIndex, col) : isFlame ? 10 : 6;
+      boxes.push(box(color, pixels(col), rowY(rowIndex), PIXEL, PIXEL, depth));
+    }
+  });
+  const wingY = rowY(WING_ROW) + PIXEL / 2;
+  const tailY = rowY(TAIL_ROW) + PIXEL / 2;
+  [-1, 1].forEach((side) => {
+    boxes.push(plate(Canvas.PINK, [[pixels(13), 0], [pixels(20), 0], [pixels(20), side * 66], [pixels(17.5), side * 66]], wingY, PIXEL));
+    boxes.push(plate(Canvas.BLUE, [[pixels(19), 0], [pixels(24), 0], [pixels(24), side * 34], [pixels(22), side * 34]], tailY, PIXEL));
+  });
+  return merge(...boxes);
+});
+
+// The dark skin between the outlines. In the 2D view the jet is transparent
+// there, so then it isn't shown (against the black sky, nobody can tell).
+const jetSkinGeometry = lazy(() => {
+  const boxes: BufferGeometry[] = [];
+  JET_SPRITE.forEach((row, rowIndex) => {
+    const first = row.search(/[^.]/);
+    const last = Math.max(...['C', 'W'].map((color) => row.lastIndexOf(color)));
+    for (let col = first + 1; col < last; col++) {
+      if (row[col] !== '.') continue;
+      const depth = rowIndex >= FUSELAGE_TOP ? 2 * fuselageWidth(rowIndex, col) - 1 : 5;
+      boxes.push(box(Canvas.BLACK, pixels(col), rowY(rowIndex), PIXEL, PIXEL, depth));
     }
   });
   return merge(...boxes);
@@ -74,15 +126,22 @@ const jetGeometry = lazy(() => {
 
 export class JetModel extends Model<Jet> {
 
+  private readonly skin: Mesh;
+
   constructor(context: ModelContext) {
     super(context);
+    this.skin = this.add(jetSkinGeometry());
     this.add(jetGeometry());
   }
 
   sync(jet: Jet): void {
-    this.root.position.set(toWorldX(jet.x), toWorldY(jet.y), 0);
-    // Jets from the left are mirrored.
-    this.root.scale.x = jet.direction;
+    const heading = jet.flight?.heading ?? (jet.direction === 1 ? 0 : Math.PI);
+    this.root.position.set(toWorldX(jet.x), toWorldY(jet.y), jet.flight ? jet.flight.forward.z * Jet.LENGTH / 2 : 0);
+    this.root.rotation.set((jet.flight?.bank ?? 0) * 1.5, heading, 0, 'YXZ');
+  }
+
+  look(): void {
+    this.skin.visible = this.context.view.s > 0;
   }
 
 }
@@ -127,7 +186,12 @@ const trooperGeometry = lazy(() => {
 const linesGeometry = lazy(() => {
   const offset = Paratrooper.CHUTE_RADIUS - Paratrooper.CHUTE_LINE_WIDTH / 2;
   const canopy = -Paratrooper.CHUTE_OFFSET;
-  return stroke(Canvas.PINK, Paratrooper.CHUTE_LINE_WIDTH, [[-offset, canopy], [0, 2], [offset, canopy]], Paratrooper.CHUTE_LINE_WIDTH);
+  // Four lines, two behind the other two.
+  return merge(...[-1, 1].map((side) => sculpt(
+    stroke(Canvas.PINK, Paratrooper.CHUTE_LINE_WIDTH, [[-offset, canopy], [0, 2], [offset, canopy]], 3),
+    1000,
+    (_x, y, z) => z + side * 11 * Math.min(1, Math.max(0, (2 - y) / (2 - canopy))),
+  )));
 });
 
 const chuteGeometry = lazy(() => dome(Canvas.BLUE, 0, -Paratrooper.CHUTE_OFFSET, Paratrooper.CHUTE_RADIUS));
@@ -147,6 +211,12 @@ export class TrooperModel extends Model<Paratrooper> {
     this.root.position.set(toWorldX(trooper.x), toWorldY(trooper.y), 0);
     const isOpen = trooper.state === 'falling' && trooper.chute === 'open';
     this.chute.forEach((mesh) => (mesh.visible = isOpen));
+  }
+
+  // Outside the 2D view, he faces the turret.
+  look(): void {
+    const { x, z } = this.root.position;
+    this.root.rotation.y = this.context.view.s * Math.atan2(-x, -z);
   }
 
 }

@@ -26,6 +26,8 @@
 - `.env.example`: Example environment variables (copy to .env.local for local settings)
 - Classes are organized by game component (canvas, barrel, turret, heli, jet, bomb, etc.)
 - `src/services.ts`: registers every component in the DI container (typed by `ServiceMap`)
+- `src/render/`: drawing (three.js, with a canvas 2D fallback); entities don't draw themselves
+- `src/view-mode.ts`, `src/arena.ts`, `src/flight.ts`: the 3D view. The 2D game must stay identical to `reference/` (check with `node harness/arena.mjs same`)
 - `src/game-state.ts`: game phase (title, playing, assault, destroyed, over) and pause state
 
 ## Code Organization

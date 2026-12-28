@@ -35,6 +35,16 @@ export default class HudLayer {
     this.commands.push(command);
   }
 
+  // Remove the last dim and everything after it.
+  undim(): void {
+    for (let i = this.commands.length - 1; i >= 0; i--) {
+      if ('dim' in this.commands[i]) {
+        this.commands.length = i;
+        return;
+      }
+    }
+  }
+
   update(): void {
     const key = JSON.stringify(this.commands);
     if (key === this.drawnKey) return;

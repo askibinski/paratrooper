@@ -6,6 +6,7 @@ import type Bomb from "../bomb";
 import type Paratrooper from "../paratrooper";
 import type Turret from "../turret";
 import type { Particle, Popup } from "../effects";
+import type { ViewState } from "./view-projection";
 
 // Everything the game can show. The game calls these methods once per frame,
 // for everything that should be visible, back to front (later calls cover
@@ -16,11 +17,11 @@ import type { Particle, Popup } from "../effects";
 export interface GameRenderer {
   // Whether the scene can be seen from another side than the front.
   readonly hasDepth: boolean;
-  // Move the camera: 0 is the 2D view, 1 is behind the gun (see
-  // view-projection.ts). Takes effect with the next present().
-  setView(s: number): void;
-  // Update the barrel without a new frame.
-  resync(barrel: Barrel): void;
+  // Move the camera (see view-projection.ts). Takes effect with the next
+  // present().
+  setView(view: ViewState): void;
+  // Update everything that depends on the view, without a new frame.
+  resync(): void;
 
   beginFrame(): void;
 
@@ -41,6 +42,9 @@ export interface GameRenderer {
   text(text: string, x: number, y: number, size: number, align?: CanvasTextAlign, color?: string, baseline?: CanvasTextBaseline): void;
   // Darken everything drawn so far.
   dim(alpha: number): void;
+
+  // Take back the last dim() and everything on top of it.
+  undim(): void;
 
   // Show the result. May be called again without a new frame, after adding
   // more text (pause screen).

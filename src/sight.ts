@@ -1,26 +1,27 @@
 import Canvas from "./canvas";
+import GameState from "./game-state";
 import type Gunner from "./gunner";
 import ViewMode from "./view-mode";
-import GameState from "./game-state";
+import { project } from "./render/view-projection";
 
 const MARKUP = `
+  <circle data-sight="lead" fill="none" stroke-width="4" r="17" />
   <g data-sight="crosshair" fill="none" stroke-width="4">
-    <path d="M-34 0H-12M12 0H34M0 -34V-12M0 12V34" />
+    <path d="M-40 0H-14M14 0H40M0 -40V-14M0 14V40" />
     <circle r="3" stroke="none" />
   </g>
-  <circle data-sight="lead" fill="none" stroke-width="4" r="13" />
   <g data-sight="help">
     <rect x="130" y="1056" width="1340" height="52" fill="${Canvas.BLACK}" />
-    <text fill="${Canvas.WHITE}" x="800" y="1092" text-anchor="middle" font-size="32">MOUSE/ARROWS aim · BUTTON/SPACE fire · aim at the ring · V 2D view</text>
+    <text fill="${Canvas.WHITE}" x="800" y="1092" text-anchor="middle" font-size="32">LEFT/RIGHT turn · UP/DOWN aim · SPACE fire at the ring · V 2D view</text>
   </g>
 `;
 
-// Crosshair and lead marker, over the canvas. They move every frame, and the
-// text layer of the renderer isn't meant for that.
+// Crosshair and marker, over the canvas. They move every frame, and the text
+// layer of the renderer isn't meant for that.
 export default class Sight {
 
   // Frames the controls are explained.
-  static readonly HELP_FRAMES = 240;
+  static readonly HELP_FRAMES = 300;
 
   private readonly svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private readonly crosshair: SVGElement;
@@ -56,18 +57,20 @@ export default class Sight {
   draw = (gunner: Gunner): void => {
     const { view, state } = this;
     // Appears at the end of the camera move.
-    const opacity = state.isPlaying && !state.paused ? Math.max(0, (view.s - 0.8) / 0.2) : 0;
+    const opacity = state.isPlaying && !state.paused ? Math.max(0, (view.s - 0.8) / 0.2) * (1 - view.overview) : 0;
     this.svg.style.opacity = String(opacity);
-    this.canvas.element.classList.toggle('gunner', view.isGunner && state.isPlaying && !state.paused);
     if (opacity === 0) return;
 
-    const { crosshair, lead, isTooLow } = gunner;
-    this.crosshair.setAttribute('transform', `translate(${crosshair.x} ${crosshair.y})`);
-    // Below the reach of the barrel.
-    this.crosshair.setAttribute('stroke', isTooLow ? '#666666' : Canvas.WHITE);
-    this.crosshair.setAttribute('fill', isTooLow ? '#666666' : Canvas.WHITE);
-    this.lead.style.display = lead && view.isGunner ? '' : 'none';
-    if (lead) this.lead.setAttribute('transform', `translate(${lead.x} ${lead.y})`);
+    const aim = project(view, gunner.aimPoint);
+    const color = gunner.isOnTarget ? Canvas.PINK : Canvas.WHITE;
+    this.crosshair.setAttribute('transform', `translate(${aim.x} ${aim.y})`);
+    this.crosshair.setAttribute('stroke', color);
+    this.crosshair.setAttribute('fill', color);
+
+    const mark = gunner.lead && view.isGunner ? project(view, gunner.lead.point) : null;
+    this.lead.style.display = mark?.isInFront ? '' : 'none';
+    if (mark) this.lead.setAttribute('transform', `translate(${mark.x} ${mark.y})`);
+
     if (view.isGunner && this.helpFrames > 0) this.helpFrames--;
     this.help.style.display = this.helpFrames > 0 ? '' : 'none';
   }

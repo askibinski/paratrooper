@@ -28,6 +28,8 @@ export default class CanvasRenderer implements GameRenderer {
   readonly hasDepth = false;
   setView = (): void => undefined;
   resync = (): void => undefined;
+  // The canvas is already painted; the pause screen is only drawn once.
+  undim = (): void => undefined;
 
   beginFrame = (): void => {
     this.ctx.fillStyle = Canvas.BLACK;

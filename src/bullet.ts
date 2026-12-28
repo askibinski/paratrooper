@@ -1,10 +1,7 @@
 import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
-import Bomb from "./bomb";
-import Heli from "./heli";
-import Jet from "./jet";
-import Paratrooper from "./paratrooper";
-import { Point3, segmentHits } from "./depth";
+import { Capsule, Point3, segmentDistance } from "./arena";
+import type ViewMode from "./view-mode";
 import { Direction, flatDirection } from "./direction";
 import Turret from "./turret";
 import FlightController from "./flight-controller";
@@ -16,7 +13,7 @@ import { Bounds, contains } from "./utils";
 
 // flat: fired in the 2D view, moves in the plane and hits at every depth.
 // spatial: fired by the gunner, one straight line in space.
-// A shot keeps the rule it was fired with, also when the view changes.
+// A shot in the air takes over the rule of the other view when the game goes on there.
 export type ShotRule = 'flat' | 'spatial';
 
 export default class Bullet {
@@ -25,7 +22,8 @@ export default class Bullet {
   static readonly SPEED = 10;
   static readonly SPATIAL_SPEED = 30;
   // Aiming in space is harder, so the shot is thicker than it looks.
-  static readonly SPATIAL_MARGIN = 14;
+  static readonly SPATIAL_MARGIN = 10;
+  static readonly SPATIAL_RANGE = 1700;
 
   static readonly POINTS_HELI = 10;
   static readonly POINTS_JET = 10;
@@ -55,6 +53,7 @@ export default class Bullet {
     readonly effects: Effects,
     readonly sound: Sound,
     readonly renderer: GameRenderer,
+    readonly view: ViewMode,
   ) {
     this.x = turret.pivotX;
     this.y = turret.pivotY;
@@ -83,12 +82,32 @@ export default class Bullet {
     this.updateDepth();
   }
 
+  // Its depth when it is at x, y. Null: it has no course.
+  courseDepth = (x: number, y: number): number | null =>
+    (this.slope === null ? null : this.slope * Math.hypot(x - this.turret.pivotX, y - this.turret.pivotY));
+
   private updateDepth(): void {
-    if (this.slope === null) return;
-    this.z = this.slope * Math.hypot(this.x - this.turret.pivotX, this.y - this.turret.pivotY);
+    this.z = this.courseDepth(this.x, this.y) ?? this.z;
+  }
+
+  // Continue with the rule of the view it is now seen in.
+  private adoptRule(): void {
+    if (this.rule === 'flat' && this.view.isGunner) {
+      const flat = flatDirection(this.angle);
+      const slope = this.slope ?? 0;
+      const length = Math.hypot(1, slope);
+      this.slope = null;
+      this.aimSpatial({ x: flat.x / length, y: flat.y / length, z: slope / length });
+    }
+    else if (this.rule === 'spatial' && this.view.isFlat) {
+      this.rule = 'flat';
+      this.angle = Math.atan2(this.direction.x, this.direction.y);
+      this.slope = null;
+    }
   }
 
   run = (): void => {
+    this.adoptRule();
     this.renderer.bullet(this);
 
     if (this.rule === 'spatial') {
@@ -117,10 +136,10 @@ export default class Bullet {
   }
 
   // The only place where both rules differ.
-  private touches(bounds: Bounds, z: number, halfDepth: number): boolean {
+  private touches(bounds: Bounds, { a, b, radius }: Capsule): boolean {
     return this.rule === 'flat'
       ? contains(bounds, this.x, this.y, Bullet.SIZE / 2)
-      : segmentHits(this.previous, this, bounds, z, halfDepth, Bullet.SPATIAL_MARGIN);
+      : segmentDistance(this.previous, this, a, b) <= radius + Bullet.SPATIAL_MARGIN;
   }
 
   // A bullet can only hit one thing.
@@ -129,7 +148,7 @@ export default class Bullet {
   }
 
   hitBomb = (): boolean => {
-    const bomb = this.flightController.bombs.find((b) => !b.isGone && this.touches(b.bounds(), b.z, Bomb.HALF_DEPTH));
+    const bomb = this.flightController.bombs.find((b) => !b.isGone && this.touches(b.bounds(), b.hitShape));
     if (!bomb) return false;
 
     bomb.isGone = true;
@@ -141,7 +160,7 @@ export default class Bullet {
   }
 
   hitJet = (): boolean => {
-    const jet = this.flightController.jets.find((j) => !j.isGone && this.touches(j.bounds(), j.z, Jet.HALF_DEPTH));
+    const jet = this.flightController.jets.find((j) => !j.isGone && this.touches(j.bounds(), j.hitShape));
     if (!jet) return false;
 
     jet.isGone = true;
@@ -156,7 +175,7 @@ export default class Bullet {
   }
 
   hitHeli = (): boolean => {
-    const heli = this.flightController.helis.find((h) => !h.isExploding && this.touches(h.bounds(), h.z, Heli.HALF_DEPTH));
+    const heli = this.flightController.helis.find((h) => !h.isExploding && this.touches(h.bounds(), h.hitShape));
     if (!heli) return false;
 
     heli.isExploding = true;
@@ -173,14 +192,14 @@ export default class Bullet {
       // Once they storm the turret, it's too late.
       if (trooper.isGone || trooper.state === 'assault') continue;
 
-      if (this.touches(trooper.bodyBounds(), trooper.z, Paratrooper.HALF_DEPTH)) {
+      if (this.touches(trooper.bodyBounds(), trooper.bodyShape)) {
         this.trooperController.kill(trooper);
         return true;
       }
 
       // A chute hit doesn't actually give you points. But the inevitable
       // death of the trooper will.
-      if (trooper.hasOpenChute && this.touches(trooper.chuteBounds(), trooper.z, Paratrooper.CHUTE_HALF_DEPTH)) {
+      if (trooper.hasOpenChute && this.touches(trooper.chuteBounds(), trooper.chuteShape)) {
         trooper.chute = 'shot';
         this.sound.chuteHit();
         return true;
@@ -190,7 +209,7 @@ export default class Bullet {
   }
 
   private leftTheSky(): boolean {
-    return Math.abs(this.x - this.canvas.centerX) > 900 || this.y > this.canvas.groundY || this.y < this.canvas.groundY - 1300 || this.z < -1400;
+    return this.y > this.canvas.groundY || Math.hypot(this.x - this.turret.pivotX, this.y - this.turret.pivotY, this.z) > Bullet.SPATIAL_RANGE;
   }
 
   // Check if the bullet went off canvas.

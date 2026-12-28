@@ -100,7 +100,7 @@ export default class Barrel {
   }
 
   // Stops the barrel and shoots.
-  fire = (): void => {
+  fire = (direction = this.direction): void => {
     this.rotateDirection = 0;
     if (!this.state.isPlaying || !(this.view.isFlat || this.view.isGunner)) return;
 
@@ -109,7 +109,7 @@ export default class Barrel {
     this.lastShot = now;
 
     const bullet = window.game.container.get('bullet');
-    if (this.view.isGunner) bullet.aimSpatial(this.direction);
+    if (this.view.isGunner) bullet.aimSpatial(direction);
     else bullet.aim(this.position);
     this.bullets.push(bullet);
     this.sound.shoot();

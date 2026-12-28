@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Path, Shape, SphereGeometry } from "three";
+import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Building blocks for the models. All of them take canvas coordinates (y
@@ -6,12 +7,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // z = 0. Seen from the front, each looks exactly like its 2D counterpart.
 
 export type Point = [number, number];
-
-// Faces which are edge-on for the front camera can have any color without
-// changing the 2D view. Making them darker gives the solids some volume in 3D.
-const SHADE_TOP = 0.8;
-const SHADE_SIDE = 0.6;
-const SHADE_BOTTOM = 0.45;
 
 // Segments of a full circle. With 128, a circle with a radius of 34 pixels is
 // nowhere more than 0.01 pixel off.
@@ -25,25 +20,31 @@ const rgb = (color: string): [number, number, number] => {
 
 export const setTint = (target: Color, color: string): Color => target.setRGB(...rgb(color));
 
-// Gives a geometry its color. Only position and color are kept, so all
+// Gives a geometry its color. Only position, normal and color are kept, so all
 // geometries can be merged.
-const paint = (source: BufferGeometry, color: string, shaded = true): BufferGeometry => {
+const paint = (source: BufferGeometry, color: string): BufferGeometry => {
   const geometry = source.index ? source.toNonIndexed() : source;
   const { position, normal } = geometry.attributes;
   const base = rgb(color);
   const colors = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    let shade = 1;
-    if (shaded && Math.abs(normal.getZ(i)) < 1e-4) {
-      const ny = normal.getY(i);
-      shade = ny > 0.5 ? SHADE_TOP : ny < -0.5 ? SHADE_BOTTOM : SHADE_SIDE;
-    }
-    base.forEach((channel, c) => (colors[i * 3 + c] = channel * shade));
-  }
+  for (let i = 0; i < position.count; i++) colors.set(base, i * 3);
   const result = new BufferGeometry();
   result.setAttribute('position', position);
+  result.setAttribute('normal', normal);
   result.setAttribute('color', new BufferAttribute(colors, 3));
   return result;
+};
+
+// Models a flat shape by changing only its depth, so it still looks the same
+// from the front. Faces are split first, or they couldn't bend.
+export const sculpt = (source: BufferGeometry, maxEdge: number, depthAt: (x: number, y: number, z: number) => number): BufferGeometry => {
+  const geometry = new TessellateModifier(maxEdge, 8).modify(source);
+  const { position } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    position.setZ(i, depthAt(position.getX(i), -position.getY(i), position.getZ(i)));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 };
 
 export const merge = (...geometries: BufferGeometry[]): BufferGeometry => mergeGeometries(geometries);
@@ -56,7 +57,7 @@ export const box = (color: string, x: number, y: number, width: number, height: 
 };
 
 // A filled path with a depth, optionally with a hole.
-export const prism = (color: string, points: Point[], depth: number, z = 0, hole?: Point[], shaded = true): BufferGeometry => {
+export const prism = (color: string, points: Point[], depth: number, z = 0, hole?: Point[]): BufferGeometry => {
   const shape = new Shape();
   points.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, -y) : shape.lineTo(x, -y)));
   if (hole) {
@@ -66,7 +67,7 @@ export const prism = (color: string, points: Point[], depth: number, z = 0, hole
   }
   const geometry = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
   geometry.translate(0, 0, z - depth / 2);
-  return paint(geometry, color, shaded);
+  return paint(geometry, color);
 };
 
 // Offsets a path sideways, with miter joins (the default of a canvas stroke)
@@ -105,7 +106,7 @@ export const stroke = (color: string, width: number, points: Point[], depth: num
 export const sphere = (color: string, radius: number): BufferGeometry => {
   const geometry = new SphereGeometry(radius, SEGMENTS, 32);
   geometry.rotateX(Math.PI / 2);
-  return paint(geometry, color, false);
+  return paint(geometry, color);
 };
 
 // The upper half of an arc() as a dome with a flat bottom at y = 0.
@@ -118,8 +119,7 @@ export const dome = (color: string, x: number, y: number, radius: number): Buffe
   if ((shell.boundingBox?.max.y ?? 0) < radius / 2) shell.rotateZ(Math.PI);
   const bottom = new CylinderGeometry(radius, radius, 0.01, SEGMENTS, 1);
   bottom.translate(0, 0.005, 0);
-  // The bottom plate is edge-on in the 2D view.
-  const geometry = merge(paint(shell, color, false), paint(bottom, color));
+  const geometry = merge(paint(shell, color), paint(bottom, color));
   geometry.translate(x, -y, 0);
   return geometry;
 };
@@ -132,10 +132,19 @@ export const disc = (color: string, radius: number, depth: number, z = 0): Buffe
   return paint(geometry, color);
 };
 
+// A flat, horizontal shape: x and z are given, y is the edge you see from the
+// front. For wings and rotor blades.
+export const plate = (color: string, points: Point[], y: number, thickness: number): BufferGeometry => {
+  const geometry = prism(color, points, thickness);
+  geometry.rotateX(Math.PI / 2);
+  geometry.translate(0, -y, 0);
+  return geometry;
+};
+
 // fillRect() as an upright cylinder.
 export const tube = (color: string, x: number, y: number, width: number, height: number): BufferGeometry => {
   // Vertices exactly at the left and right side keep the outline a rectangle.
   const geometry = new CylinderGeometry(width / 2, width / 2, height, 32, 1);
   geometry.translate(x + width / 2, -(y + height / 2), 0);
-  return paint(geometry, color, false);
+  return paint(geometry, color);
 };

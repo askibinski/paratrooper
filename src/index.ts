@@ -11,7 +11,7 @@ import TrooperController from "./trooper-controller";
 import Score from "./score";
 import FPS from "./fps";
 import Overlay from "./overlay";
-import ViewMode from "./view-mode";
+import ViewMode, { View } from "./view-mode";
 import Gunner from "./gunner";
 
 export default class Game {
@@ -33,7 +33,8 @@ export default class Game {
   gunner: Gunner;
   private lastUpdate = performance.now();
   private readonly fpsInterval = 1000 / Game.MAX_FPS;
-  private pauseDrawn = false;
+  // The view in which the pause screen was drawn.
+  private pauseDrawn: View | null = null;
 
   constructor(readonly container: Container<ServiceMap>) {
     this.canvas = container.get('canvas');
@@ -78,37 +79,38 @@ export default class Game {
   // One step of the clock: a frame of the game, or of the camera move.
   tick = (): void => {
     if (this.state.paused) {
-      if (!this.pauseDrawn) {
+      if (this.pauseDrawn !== this.view.target) {
         this.overlay.drawPause();
-        this.pauseDrawn = true;
-        this.gunner.drawSight();
+        this.pauseDrawn = this.view.target;
+        this.gunner.drawInstruments();
       }
       if (this.view.isSwitching) this.moveView();
       return;
     }
-    this.pauseDrawn = false;
+    this.pauseDrawn = null;
 
     if (this.view.isSwitching) this.moveView();
     else this.frame();
   }
 
   // The player is changing the view. The game stands still: the same scene is
-  // shown again, with only the camera and the barrel in another position.
+  // shown again, with only the camera and the barrel in another
+  // position.
   private moveView = (): void => {
     this.view.advance();
     this.gunner.turnBarrel();
-    this.renderer.setView(this.view.s);
-    this.renderer.resync(this.barrel);
+    this.renderer.setView(this.view);
+    this.renderer.resync();
     this.renderer.present();
-    this.gunner.drawSight();
+    this.gunner.drawInstruments();
   }
 
   // Update and draw all the things, back to front.
   frame = (): void => {
     this.state.tick();
-    if (this.view.advance()) this.renderer.setView(this.view.s);
-    this.renderer.beginFrame();
     this.gunner.run();
+    this.renderer.setView(this.view);
+    this.renderer.beginFrame();
     this.barrel.run();
     this.flightController.run();
     this.trooperController.run();
@@ -116,11 +118,10 @@ export default class Game {
     this.effects.run();
     this.score.run();
     this.flightController.drawHud();
-    if (this.view.target === 'gunner') this.trooperController.drawHud();
     this.fps.run();
     this.overlay.run();
     this.renderer.present();
-    this.gunner.drawSight();
+    this.gunner.drawInstruments();
   }
 
   restart = (): void => {

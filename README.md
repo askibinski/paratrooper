@@ -74,10 +74,17 @@ npm run preview
 - Left/Right arrow keys: Aim the turret (it keeps turning until you shoot or press Down)
 - Up arrow key or Spacebar: Shoot
 - Down arrow key: Stop turning
+- V: Switch between the 2D and the 3D view
 - P or Escape: Pause / instructions
 - M: Sound on/off
 - F: Show frames per second
 - R: Play again (after game over)
+
+In the 3D view:
+
+- Left/Right arrow keys: Turn around
+- Up/Down arrow keys: Raise and lower the barrel
+- Spacebar: Shoot (hold to keep shooting)
 
 On touch screens, tap the left or right third of the screen to aim and the middle to shoot.
 
@@ -112,7 +119,7 @@ In `src/render/three`:
 Rules that keep the 2D view the same:
 
 - Every silhouette, seen along the z-axis, has to be the 2D shape. The depth and the color of faces that are edge-on from the front are free.
-- Colors are written as they are: no lights, tone mapping or color management.
+- Colors are written as they are: no tone mapping or color management. Light only exists outside the 2D view (`uVolume`).
 
 ### Comparing with the original
 
@@ -123,17 +130,26 @@ Rules that keep the 2D view the same:
 - `node harness/orbit.mjs`: the same scene from other camera positions.
 - `node harness/live.mjs`: plays the production build and measures the frame time.
 
+## 3D view
+
+Press `V` or the "3D view" button, at any moment. There is one scene, one renderer and one camera: only the camera (and the barrel) moves, while the game stands still for 1.6 s.
+
+In 3D the turret stands in the middle of a square field. Aircraft come from all sides and drop their troopers all around. What is in the air when you switch bends off its 2D course, and turns back to one when you return.
+
+- `src/view-mode.ts`: which view, how far the camera is and where it looks.
+- `src/render/view-projection.ts`: the camera as plain maths, from orthographic to perspective. `src/render/three/view-camera.ts` gives it to three.js.
+- `src/arena.ts`: the measures of the field, and the hidden z of everything in 2D. It never uses `Math.random`, so the 2D game stays the same.
+- `src/flight.ts`: free flight of helicopters and jets.
+- `src/gunner.ts`, `src/sight.ts`, `src/targets.ts`: the two-axis gun, crosshair, and the ring that shows where to aim.
+- `src/radar.ts`: the radar. The half of the field with the most landed troopers lights up.
+- `src/bullet.ts`: the 2D and 3D hit rules.
+
+Checks:
+
+- `node harness/arena.mjs [same|move|back|hits|play]`: the 2D game stays identical, the move is continuous, everything can be hit.
+- `node harness/shots.mjs <directory>` and `node harness/look.mjs <directory>`: pictures.
+- `npm run build && node harness/live-arena.mjs [chrome flags]`: frame time with real keys.
+
 ## License
 
 ISC License - See LICENSE file for details
-## Prototype: gunner view
-
-Press `V` or the "3D view" button, at any moment. One scene, one renderer and one camera: only the camera (and the barrel) moves, while the game stands still for 1.6 s.
-
-- `src/view-mode.ts`: which view, and how far the camera is.
-- `src/render/view-projection.ts`: the camera as plain maths, from orthographic to perspective. `src/render/three/view-camera.ts` gives it to three.js.
-- `src/depth.ts`: the z of every entity. Never read by the 2D rules.
-- `src/gunner.ts`, `src/sight.ts`, `src/targets.ts`: crosshair, two-axis gun, lead marker.
-- `src/bullet.ts`: `touches()` is the only place where the 2D and 3D hit rules differ.
-
-Checks: `node harness/gunner.mjs` (`--quick` for a shorter game), `node harness/shots.mjs <directory>`, `node harness/first-frames.mjs`, `npm run build && node harness/live-gunner.mjs [chrome flags]`.

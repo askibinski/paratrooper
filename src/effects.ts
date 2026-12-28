@@ -1,6 +1,6 @@
 import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
-import { depthRandom } from "./depth";
+import { depthRandom } from "./arena";
 
 export interface Particle {
   x: number;

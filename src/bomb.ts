@@ -1,12 +1,11 @@
 import type { GameRenderer } from "./render/renderer";
-import { lineDepth } from "./depth";
+import { Capsule, lineDepth } from "./arena";
 import { Bounds } from "./utils";
 
 // A bomb flies in a straight line towards its target (the turret).
 export default class Bomb {
 
   static readonly RADIUS = 14;
-  static readonly HALF_DEPTH = 14;
 
   x = 0;
   y = 0;
@@ -20,8 +19,9 @@ export default class Bomb {
 
   constructor(readonly renderer: GameRenderer) { }
 
-  launch = (x: number, y: number, targetX: number, targetY: number, speed: number, z = 0): void => {
-    const distance = Math.hypot(targetX - x, targetY - y);
+  // The speed is that of the 2D view, unless it has to cross the depth as well.
+  launch = (x: number, y: number, targetX: number, targetY: number, speed: number, z = 0, isSpatial = false): void => {
+    const distance = Math.hypot(targetX - x, targetY - y, isSpatial ? z : 0);
     this.x = x;
     this.y = y;
     this.targetY = targetY;
@@ -36,6 +36,10 @@ export default class Bomb {
 
   get z(): number {
     return this.depthAt(this.y);
+  }
+
+  get hitShape(): Capsule {
+    return { a: this, b: this, radius: Bomb.RADIUS };
   }
 
   get hasReachedTarget(): boolean {

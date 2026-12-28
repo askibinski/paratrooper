@@ -60,7 +60,7 @@
     // Settings of the three.js renderer.
     adjust(randomZ, mix) {
       const { renderer } = window.game;
-      if (mix !== undefined) renderer.paintOrder.mix = mix;
+      if (mix !== undefined) Object.defineProperty(renderer.paintOrder, 'mix', { get: () => mix, set: () => undefined });
       if (randomZ) {
         const places = new WeakMap();
         renderer.zOf = (entity) => {
