@@ -55,6 +55,14 @@ try {
   // Real keys, and the voices the game asks for.
   const voices = () => page.evaluate(() => { const o = window.game.sound.output; return `${o?.ctx.state}: ${[...(o?.voices.keys() ?? [])].join()}`; });
   const game = (code) => page.evaluate(code);
+  const letters = await page.evaluate(() => {
+    const { harness: H, game: g } = window; const counts = []; const { sprite } = g.renderer; let count = 0;
+    g.renderer.sprite = (...a) => { count++; sprite(...a); };
+    for (let i = 0; i < 160; i++) { count = 0; H.tick(1, false); counts.push(count); }
+    g.renderer.sprite = sprite; return { at: Array.from({ length: 11 }, (_, k) => counts.indexOf(k + 1)), end: g.overlay.title.introEnd };
+  });
+  report('letters appear one by one, 4 ticks apart', letters.at.every((f, k) => Math.abs(f - k * 13.18) <= 1.01), letters.at.join(' '));
+  report('without sound, the text comes right after that', Math.abs(letters.end - 150) < 3, `frame ${letters.end}`);
   await page.keyboard.press('v'); await page.waitForTimeout(200); await game(() => window.harness.tick(100, false));
   report('the tune starts with the first key', (await voices()) === 'running: tune', await voices());
   await page.keyboard.press('v'); await game(() => window.harness.tick(100, false)); await page.keyboard.press('Space');
@@ -70,5 +78,21 @@ try {
   report('it hits: explosions, then the last tune', /turret,tune/.test(await voices()) && !/bomb/.test(await voices()), await voices());
   await game(() => window.game.restart());
   report('silent after a restart', (await voices()) === 'running: ', await voices());
+
+  // A browser that allows sound right away: the real thing, in real time.
+  const loud = await start({ port: 5370, args: ['--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const intro = await (await loud.open('index.html')).evaluate(async () => {
+      const g = window.game; const begin = performance.now(); let tune = null; let heardFrom = 0; const clock = () => g.sound.output.ctx.currentTime;
+      return new Promise((resolve) => { const timer = setInterval(() => {
+        window.harness.tick(1, false); const now = (performance.now() - begin) / 1000;
+        if (tune === null && g.sound.isTuneHeard) { tune = now; heardFrom = clock(); }
+        if (!g.overlay.title.isIntro || now > 14) { clearInterval(timer); resolve([tune, clock() - heardFrom]); }
+      }, 1000 / 60); });
+    });
+    // The audio clock of a headless browser is a few percent slow, so the
+    // length of the tune is measured with that clock.
+    report('with sound: letters, tune, text', Math.abs(intro[0] - 2.47) < 0.15 && Math.abs(intro[1] - 6.7) < 0.1, `tune at ${intro[0]?.toFixed(2)} s, text ${intro[1].toFixed(2)} s later`);
+  } finally { await loud.stop(); }
 } finally { await stop(); }
 process.exit(failed ? 1 : 0);

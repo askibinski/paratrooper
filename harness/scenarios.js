@@ -141,7 +141,8 @@
 
   H.scenes = {
     'title': () => H.step(1),
-    'title, blink off': () => H.step(45),
+    'title, half': () => H.step(75),
+    'title, complete': () => H.step(160),
     'helis, both sides': () => {
       H.quiet();
       H.heli(1, 1100, 100, 5.5);

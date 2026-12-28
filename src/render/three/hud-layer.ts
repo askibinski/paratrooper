@@ -1,11 +1,12 @@
 import Canvas from "../../canvas";
+import { drawSprite, type Sprite } from "../sprite";
 import { createCanvasTexture, drawText, TextStyle } from "./text";
 import { HEIGHT, WIDTH } from "./world";
 
 // Just below the floor line.
 const BAR_TOP = HEIGHT - Canvas.HUD_HEIGHT + 2;
 
-type Command = { dim: number } | { text: string, x: number, y: number, style: TextStyle };
+type Command = { dim: number } | { text: string, x: number, y: number, style: TextStyle } | { sprite: Sprite, x: number, y: number };
 
 // Everything on the screen instead of in the world: score, title, pause and
 // game over. Drawn by the browser on a transparent canvas as large as the
@@ -61,6 +62,9 @@ export default class HudLayer {
         this.ctx.fillStyle = Canvas.BLACK;
         this.ctx.fillRect(0, 0, WIDTH, HEIGHT);
         this.ctx.restore();
+      }
+      else if ('sprite' in command) {
+        drawSprite(this.ctx, command.sprite, command.x, command.y);
       }
       else {
         drawText(this.ctx, command.text, command.x, command.y, command.style);

@@ -4,6 +4,7 @@ import Container from "./container";
 import Canvas from "./canvas";
 import GameState from "./game-state";
 import Sound from "./sound";
+import TitleScreen from "./title-screen";
 import Effects from "./effects";
 import Barrel from "./barrel";
 import Bullet from "./bullet";
@@ -28,6 +29,7 @@ export interface ServiceMap {
   renderer: GameRenderer;
   state: GameState;
   sound: Sound;
+  title: TitleScreen;
   effects: Effects;
   turret: Turret;
   barrel: Barrel;
@@ -68,7 +70,8 @@ export default (): Container<ServiceMap> => {
   container.singleton('flightController', FlightController, ['canvas', 'state', 'turret', 'sound', 'renderer', 'view']);
   container.singleton('trooperController', TrooperController, ['canvas', 'state', 'turret', 'score', 'effects', 'sound', 'renderer', 'view']);
   container.singleton('fps', FPS, ['canvas', 'renderer']);
-  container.singleton('overlay', Overlay, ['canvas', 'state', 'highscores', 'score', 'sound', 'renderer', 'view']);
+  container.singleton('title', TitleScreen, ['canvas', 'state', 'sound', 'renderer']);
+  container.singleton('overlay', Overlay, ['canvas', 'state', 'highscores', 'score', 'sound', 'renderer', 'view', 'title']);
   container.register('bullet', Bullet, ['canvas', 'turret', 'flightController', 'trooperController', 'score', 'effects', 'sound', 'renderer', 'view']);
   container.register('heli', Heli, ['canvas', 'trooperController', 'state', 'renderer', 'view']);
   container.register('jet', Jet, ['canvas', 'flightController', 'state', 'renderer', 'view']);

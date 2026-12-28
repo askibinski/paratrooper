@@ -92,6 +92,8 @@ On touch screens, tap the left or right third of the screen to aim and the middl
 
 The game sounds like the original from 1982: the tune, shots, explosions and falling bombs were measured in a recording. A PC of that time had one speaker that could play one tone at a time, 18.2 per second, so a shot interrupts everything else. Parachutes and landings were silent.
 
+The title appears like it did then: letter by letter, then the tune, then the text. The letters in `src/logo.ts` are the pixels of the original. Most browsers only allow sound after a key or click; without sound the text doesn't wait for the tune.
+
 `node harness/sound.mjs [output.wav]` checks this, and can save a sample.
 
 ## Local Highscores
@@ -119,7 +121,7 @@ In `src/render/three`:
 | `geometry.ts` | 2D shapes (rectangles, paths, strokes, arcs) with a depth |
 | `models/` | The 3D counterpart of every entity |
 | `particles.ts`, `text.ts` | Transparent things in the world: particles, points scored, banner |
-| `hud-layer.ts` | Text on the screen: score, title, pause, game over |
+| `hud-layer.ts` | Text on the screen: score, title (also the pixel letters), pause, game over |
 | `output-pass.ts` | Antialiasing, and the HUD on top of the world |
 
 Rules that keep the 2D view the same:

@@ -65,7 +65,9 @@ try {
     return result;
   };
   for (const scene of names) {
-    const reference = await run(REFERENCE, scene);
+    // The original of this repository had another title screen, so there the
+    // 2D canvas is the example.
+    const reference = await run(scene.startsWith('title') ? { url: 'index.html?renderer=canvas' } : REFERENCE, scene);
     const image = decode(reference.png);
     const file = scene.replace(/\W+/g, '-');
     fs.writeFileSync(path.join(OUT, `${file}-original.png`), PNG.sync.write(image));
