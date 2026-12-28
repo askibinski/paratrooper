@@ -140,7 +140,7 @@ In 3D the turret stands in the middle of a square field. Aircraft come from all 
 - `src/render/view-projection.ts`: the camera as plain maths, from orthographic to perspective. `src/render/three/view-camera.ts` gives it to three.js.
 - `src/arena.ts`: the measures of the field, and the hidden z of everything in 2D. It never uses `Math.random`, so the 2D game stays the same.
 - `src/flight.ts`: free flight of helicopters and jets.
-- `src/gunner.ts`, `src/sight.ts`, `src/targets.ts`: the two-axis gun, crosshair, and the ring that shows where to aim.
+- `src/gunner.ts`, `src/sight.ts`, `src/targets.ts`: the two-axis gun, its crosshair and a little aim assist.
 - `src/radar.ts`: the radar. The half of the field with the most landed troopers lights up.
 - `src/bullet.ts`: the 2D and 3D hit rules.
 

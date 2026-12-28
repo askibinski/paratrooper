@@ -45,11 +45,11 @@ export default class Gunner {
   static readonly MAX_ELEVATION = 86 * DEGREE;
   // When coming from the 2D view.
   static readonly START_ELEVATION = 24 * DEGREE;
-  // Targets this close to the aim get a marker.
+  // Targets this close to the aim can be the one the player aims at.
   static readonly MARK_ANGLE = 16 * DEGREE;
-  // The marker stays with its target, unless another one is this much closer.
+  // That stays the same one, unless another is this much closer.
   static readonly MARK_ADVANTAGE = 2 * DEGREE;
-  // Keys are less precise than a mouse: this close to the marker is a hit.
+  // Keys are less precise than a mouse: this close to the right direction is a hit.
   static readonly ASSIST_ANGLE = 2.4 * DEGREE;
   static readonly DEFAULT_DISTANCE = 800;
 
@@ -90,7 +90,7 @@ export default class Gunner {
     return gunDirection(this.view.heading, this.view.elevation);
   }
 
-  // What the gun points at, at the distance of the marked target.
+  // What the gun points at, at the distance of the target.
   get aimPoint(): Point3 {
     const { pivot, direction: d } = this;
     const { x, y, z } = this.lead?.point ?? { ...pivot, z: Gunner.DEFAULT_DISTANCE };

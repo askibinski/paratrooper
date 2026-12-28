@@ -5,18 +5,17 @@ import ViewMode from "./view-mode";
 import { project } from "./render/view-projection";
 
 const MARKUP = `
-  <circle data-sight="lead" fill="none" stroke-width="4" r="17" />
   <g data-sight="crosshair" fill="none" stroke-width="4">
     <path d="M-40 0H-14M14 0H40M0 -40V-14M0 14V40" />
     <circle r="3" stroke="none" />
   </g>
   <g data-sight="help">
     <rect x="130" y="1056" width="1340" height="52" fill="${Canvas.BLACK}" />
-    <text fill="${Canvas.WHITE}" x="800" y="1092" text-anchor="middle" font-size="32">LEFT/RIGHT turn · UP/DOWN aim · SPACE fire at the ring · V 2D view</text>
+    <text fill="${Canvas.WHITE}" x="800" y="1092" text-anchor="middle" font-size="32">LEFT/RIGHT turn · UP/DOWN aim · SPACE fire · V 2D view</text>
   </g>
 `;
 
-// Crosshair and marker, over the canvas. They move every frame, and the text
+// Crosshair and controls, over the canvas. They change every frame, and the text
 // layer of the renderer isn't meant for that.
 export default class Sight {
 
@@ -25,7 +24,6 @@ export default class Sight {
 
   private readonly svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   private readonly crosshair: SVGElement;
-  private readonly lead: SVGElement;
   private readonly help: SVGElement;
   private helpFrames = 0;
 
@@ -36,9 +34,7 @@ export default class Sight {
     this.svg.innerHTML = MARKUP;
     canvas.element.after(this.svg);
     this.crosshair = this.part('crosshair');
-    this.lead = this.part('lead');
     this.help = this.part('help');
-    this.lead.setAttribute('stroke', Canvas.PINK);
     this.help.setAttribute('font-family', Canvas.FONT);
     this.svg.style.opacity = '0';
   }
@@ -66,10 +62,6 @@ export default class Sight {
     this.crosshair.setAttribute('transform', `translate(${aim.x} ${aim.y})`);
     this.crosshair.setAttribute('stroke', color);
     this.crosshair.setAttribute('fill', color);
-
-    const mark = gunner.lead && view.isGunner ? project(view, gunner.lead.point) : null;
-    this.lead.style.display = mark?.isInFront ? '' : 'none';
-    if (mark) this.lead.setAttribute('transform', `translate(${mark.x} ${mark.y})`);
 
     if (view.isGunner && this.helpFrames > 0) this.helpFrames--;
     this.help.style.display = this.helpFrames > 0 ? '' : 'none';

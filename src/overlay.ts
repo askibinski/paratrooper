@@ -47,7 +47,7 @@ export default class Overlay {
     'radar. If 4 troopers land on one half,',
     'they storm the turret. Bombs too.',
     '',
-    'Aim at the ring, not at the target.',
+    'Aim ahead of whatever moves.',
   ];
 
   private wrapper: HTMLElement;
