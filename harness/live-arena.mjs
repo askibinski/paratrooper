@@ -11,7 +11,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 900, height: 760 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|AudioContext was not allowed/.test(m.text())) errors.push(m.text()); });
   await page.goto('http://127.0.0.1:5294/');
   await page.waitForTimeout(500);
   await page.keyboard.press('Space');

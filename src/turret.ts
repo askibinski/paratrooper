@@ -46,7 +46,7 @@ export default class Turret {
     this.effects.explode(this.pivotX, this.pivotY, { count: 80, speed: 14, size: 14, life: 120 });
     this.effects.explode(this.pivotX, this.baseTop + Turret.BASE_SIZE / 2, { count: 60, speed: 10, size: 18, life: 140 });
     this.canvas.shake();
-    this.sound.explosion(true);
+    this.sound.turretExplosion();
   }
 
   draw = (): void => {

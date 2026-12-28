@@ -24,7 +24,7 @@ export async function start({ port = 5291, args = [] } = {}) {
   const openOnce = async (url) => {
     const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
     page.on('pageerror', (e) => console.error('PAGE ERROR', url, e.message));
-    page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall/.test(m.text())) console.error('CONSOLE', url, m.text()); });
+    page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|AudioContext was not allowed/.test(m.text())) console.error('CONSOLE', url, m.text()); });
     await page.addInitScript({ path: path.join(ROOT, 'harness/scenarios.js') });
     await page.goto(`http://127.0.0.1:${port}/${url}`);
     await page.waitForFunction(() => window.game, null, { timeout: 8000 });

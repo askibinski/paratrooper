@@ -88,6 +88,12 @@ In the 3D view:
 
 On touch screens, tap the left or right third of the screen to aim and the middle to shoot.
 
+## Sound
+
+The game sounds like the original from 1982: the tune, shots, explosions and falling bombs were measured in a recording. A PC of that time had one speaker that could play one tone at a time, 18.2 per second, so a shot interrupts everything else. Parachutes and landings were silent.
+
+`node harness/sound.mjs [output.wav]` checks this, and can save a sample.
+
 ## Local Highscores
 
 The game saves the top 10 highscores locally in your browser's localStorage.

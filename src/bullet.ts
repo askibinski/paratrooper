@@ -201,7 +201,6 @@ export default class Bullet {
       // death of the trooper will.
       if (trooper.hasOpenChute && this.touches(trooper.chuteBounds(), trooper.chuteShape)) {
         trooper.chute = 'shot';
-        this.sound.chuteHit();
         return true;
       }
     }
