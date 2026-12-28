@@ -1,19 +1,24 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
+import { depthRandom } from "./arena";
 
-interface Particle {
+export interface Particle {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
+  vz: number;
   life: number;
   maxLife: number;
   size: number;
   color: string;
 }
 
-interface Popup {
+export interface Popup {
   x: number;
   y: number;
+  z: number;
   text: string;
   life: number;
 }
@@ -24,6 +29,8 @@ interface ExplosionOptions {
   size?: number;
   life?: number;
   colors?: string[];
+  // Depth, invisible in the 2D view.
+  z?: number;
 }
 
 // Particle effects for explosions and unfortunate landings.
@@ -35,7 +42,7 @@ export default class Effects {
   particles: Particle[] = [];
   popups: Popup[] = [];
 
-  constructor(readonly canvas: Canvas) { }
+  constructor(readonly canvas: Canvas, readonly renderer: GameRenderer) { }
 
   explode = (x: number, y: number, options: ExplosionOptions = {}): void => {
     const {
@@ -44,6 +51,7 @@ export default class Effects {
       size = 8,
       life = 60,
       colors = [Canvas.WHITE, Canvas.PINK, Canvas.BLUE],
+      z = 0,
     } = options;
 
     for (let i = 0; i < count; i++) {
@@ -53,9 +61,11 @@ export default class Effects {
       this.particles.push({
         x,
         y,
+        z,
         vx: Math.cos(angle) * velocity,
         // A bit of an upwards bias looks more dramatic.
         vy: Math.sin(angle) * velocity - speed / 3,
+        vz: (depthRandom() * 2 - 1) * speed / 2,
         life: particleLife,
         maxLife: particleLife,
         size: size * (0.5 + Math.random() * 0.5),
@@ -64,13 +74,13 @@ export default class Effects {
     }
   }
 
-  splat = (x: number, y: number): void => {
-    this.explode(x, y, { count: 14, speed: 3, size: 6, life: 45, colors: [Canvas.PINK, Canvas.WHITE] });
+  splat = (x: number, y: number, z = 0): void => {
+    this.explode(x, y, { count: 14, speed: 3, size: 6, life: 45, colors: [Canvas.PINK, Canvas.WHITE], z });
   }
 
   // A floating text, e.g. the points scored.
-  popup = (x: number, y: number, text: string): void => {
-    this.popups.push({ x, y, text, life: Effects.POPUP_LIFE });
+  popup = (x: number, y: number, text: string, z = 0): void => {
+    this.popups.push({ x, y, z, text, life: Effects.POPUP_LIFE });
   }
 
   reset = (): void => {
@@ -79,14 +89,13 @@ export default class Effects {
   }
 
   run = (): void => {
-    const ctx = this.canvas.ctx;
     const ground = this.canvas.groundY;
 
-    ctx.save();
     this.particles.forEach((p) => {
       p.vy += Effects.GRAVITY;
       p.x += p.vx;
       p.y += p.vy;
+      p.z += p.vz;
       // Bounce a little on the ground.
       if (p.y > ground - p.size) {
         p.y = ground - p.size;
@@ -94,19 +103,14 @@ export default class Effects {
         p.vx *= 0.6;
       }
       p.life--;
-
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      this.renderer.particle(p);
     });
 
     this.popups.forEach((popup) => {
       popup.y -= 1.5;
       popup.life--;
-      ctx.globalAlpha = Math.max(0, popup.life / Effects.POPUP_LIFE);
-      this.canvas.text(popup.text, popup.x, popup.y, 40, 'center', Canvas.WHITE, 'middle');
+      this.renderer.popup(popup);
     });
-    ctx.restore();
 
     this.particles = this.particles.filter((p) => p.life > 0);
     this.popups = this.popups.filter((popup) => popup.life > 0);

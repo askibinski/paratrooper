@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
 import Highscores from "./highscores";
 
@@ -7,7 +8,7 @@ export default class Score {
   // The best score so far (from the highscores, or the current game).
   best = 0;
 
-  constructor(readonly canvas: Canvas, readonly highscores: Highscores) {
+  constructor(readonly canvas: Canvas, readonly highscores: Highscores, readonly renderer: GameRenderer) {
     this.reset();
   }
 
@@ -26,8 +27,8 @@ export default class Score {
 
   run = (): void => {
     this.best = Math.max(this.best, this.score);
-    this.canvas.text(`SCORE:${this.score}`, 20, this.canvas.height - 60, 48);
-    this.canvas.text(`HI:${this.best}`, this.canvas.width - 20, this.canvas.height - 60, 48, 'right');
+    this.renderer.text(`SCORE:${this.score}`, 20, this.canvas.height - 60, 48);
+    this.renderer.text(`HI:${this.best}`, this.canvas.width - 20, this.canvas.height - 60, 48, 'right');
   }
 
 }

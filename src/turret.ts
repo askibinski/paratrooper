@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
 import GameState from "./game-state";
 import Effects from "./effects";
@@ -10,7 +11,7 @@ export default class Turret {
   // Turret width/height (the pink part on top of the base).
   readonly twh = Math.round(Turret.BASE_SIZE / 3);
 
-  constructor(readonly canvas: Canvas, readonly state: GameState, readonly effects: Effects, readonly sound: Sound) { }
+  constructor(readonly canvas: Canvas, readonly state: GameState, readonly effects: Effects, readonly sound: Sound, readonly renderer: GameRenderer) { }
 
   get baseTop(): number {
     return this.canvas.groundY - Turret.BASE_SIZE;
@@ -49,72 +50,7 @@ export default class Turret {
   }
 
   draw = (): void => {
-    if (this.isDestroyed) {
-      this.rubble();
-    }
-    else {
-      this.base();
-      this.turretBaseTop();
-      this.turretBaseBottom();
-      this.turretBasePivot();
-    }
-    this.floor();
-  }
-
-  floor = (): void => {
-    const ctx = this.canvas.ctx;
-    ctx.fillStyle = Canvas.BLACK;
-    ctx.fillRect(0, this.canvas.groundY, this.canvas.width, Canvas.HUD_HEIGHT);
-    ctx.strokeStyle = Canvas.BLUE;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, this.canvas.groundY);
-    ctx.lineTo(this.canvas.width, this.canvas.groundY);
-    ctx.stroke();
-  }
-
-  // Base.
-  base = (): void => {
-    this.canvas.ctx.fillStyle = Canvas.WHITE;
-    this.canvas.ctx.fillRect(this.baseLeft, this.baseTop, Turret.BASE_SIZE, Turret.BASE_SIZE);
-  }
-
-  // What's left of the base after it blew up.
-  rubble = (): void => {
-    const ctx = this.canvas.ctx;
-    ctx.fillStyle = Canvas.WHITE;
-    ctx.beginPath();
-    ctx.moveTo(this.baseLeft, this.canvas.groundY);
-    ctx.lineTo(this.baseLeft + 30, this.canvas.groundY - 60);
-    ctx.lineTo(this.baseLeft + 70, this.canvas.groundY - 40);
-    ctx.lineTo(this.canvas.centerX, this.canvas.groundY - 90);
-    ctx.lineTo(this.baseRight - 60, this.canvas.groundY - 30);
-    ctx.lineTo(this.baseRight - 25, this.canvas.groundY - 70);
-    ctx.lineTo(this.baseRight, this.canvas.groundY);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Turret base top (the rounded part).
-  turretBaseTop = (): void => {
-    this.canvas.ctx.fillStyle = Canvas.PINK;
-    this.canvas.ctx.beginPath();
-    this.canvas.ctx.arc(this.pivotX, this.pivotY, this.twh / 2, Math.PI, 0);
-    this.canvas.ctx.fill();
-  }
-
-  // Turret base (square part).
-  turretBaseBottom = (): void => {
-    this.canvas.ctx.fillStyle = Canvas.PINK;
-    this.canvas.ctx.fillRect(this.pivotX - this.twh / 2, this.pivotY, this.twh, this.twh);
-  }
-
-  // The pivot point.
-  turretBasePivot = (): void => {
-    this.canvas.ctx.fillStyle = Canvas.BLUE;
-    this.canvas.ctx.beginPath();
-    this.canvas.ctx.arc(this.pivotX, this.pivotY, this.twh / 8, 0, 2 * Math.PI);
-    this.canvas.ctx.fill();
+    this.renderer.turret(this);
   }
 
 }

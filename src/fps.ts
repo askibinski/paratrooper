@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
 import { isTyping } from "./utils";
 
@@ -9,7 +10,7 @@ export default class FPS {
   private frameCounter = 0;
   private fps = 0;
 
-  constructor(readonly canvas: Canvas) {
+  constructor(readonly canvas: Canvas, readonly renderer: GameRenderer) {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyF' && !e.repeat && !isTyping()) {
         this.visible = !this.visible;
@@ -26,7 +27,7 @@ export default class FPS {
     }
 
     if (this.visible) {
-      this.canvas.text(`FPS:${this.fps}`, this.canvas.width - 20, 20, 40, 'right');
+      this.renderer.text(`FPS:${this.fps}`, this.canvas.width - 20, 20, 40, 'right');
     }
   }
 

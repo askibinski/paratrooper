@@ -1,5 +1,5 @@
-import Canvas from "./canvas";
 import TrooperController from "./trooper-controller";
+import type { Capsule } from "./arena";
 import { Bounds, getRndInteger } from "./utils";
 
 // falling: in the air. landed: on the ground (or on top of other troopers).
@@ -11,6 +11,7 @@ export type ChuteState = 'packed' | 'open' | 'shot';
 interface Waypoint {
   x: number;
   y: number;
+  z: number;
 }
 
 export default class Paratrooper {
@@ -30,6 +31,9 @@ export default class Paratrooper {
   // x is the center of the trooper, y the top of the head.
   x = 0;
   y = 0;
+  // He falls straight down, but in the 2D view he can land on someone at
+  // another depth. Then he drifts there, so a stack is a stack in 3D too.
+  z = 0;
   state: TrooperState = 'falling';
   chute: ChuteState = 'packed';
   // Used to know who is standing on whom.
@@ -39,7 +43,26 @@ export default class Paratrooper {
   // Frames of free fall before the chute opens.
   private deployDelay = getRndInteger(10, 60);
 
-  constructor(readonly canvas: Canvas, readonly trooperController: TrooperController) { }
+  constructor(readonly trooperController: TrooperController) { }
+
+  get bodyShape(): Capsule {
+    const { x, z } = this;
+    return { a: { x, y: this.y + 8, z }, b: { x, y: this.y + Paratrooper.HEIGHT - 8, z }, radius: Paratrooper.WIDTH / 2 };
+  }
+
+  get chuteShape(): Capsule {
+    const center = { x: this.x, y: this.y - Paratrooper.CHUTE_OFFSET - 8, z: this.z };
+    return { a: center, b: center, radius: Paratrooper.CHUTE_RADIUS - 4 };
+  }
+
+  get hasOpenChute(): boolean {
+    return this.state === 'falling' && this.chute === 'open';
+  }
+
+  get fallSpeed(): number {
+    if (this.state !== 'falling') return 0;
+    return this.chute === 'open' ? Paratrooper.CHUTE_FALL_SPEED : Paratrooper.FREE_FALL_SPEED;
+  }
 
   bodyBounds = (): Bounds => {
     return {
@@ -83,15 +106,17 @@ export default class Paratrooper {
     // There are 2 scenarios: he didn't deploy yet, or the poor bastard got
     // his chute shot down (which by the way is not against the convention
     // of Geneva apparently: https://en.wikipedia.org/wiki/Attacks_on_parachutists
-    const speed = this.chute === 'open' ? Paratrooper.CHUTE_FALL_SPEED : Paratrooper.FREE_FALL_SPEED;
-    const surface = this.trooperController.surfaceAt(this.x);
+    const speed = this.fallSpeed;
+    const { surface, z } = this.trooperController.landingAt(this);
 
     if (this.y + Paratrooper.HEIGHT + speed < surface) {
+      this.z += (z - this.z) * speed / Math.max(speed, surface - this.y - Paratrooper.HEIGHT);
       this.y += speed;
       return;
     }
 
     this.y = surface - Paratrooper.HEIGHT;
+    this.z = z;
     if (this.chute === 'open') {
       this.trooperController.land(this);
     }
@@ -110,13 +135,18 @@ export default class Paratrooper {
 
   // Move towards the next waypoint: first horizontally, then vertically.
   // Returns true when all waypoints are reached.
+  // In the 2D view, the depth just comes along.
   march = (): boolean => {
     const waypoint = this.waypoints[0];
     if (!waypoint) return true;
 
     const step = (from: number, to: number): number => from + Math.sign(to - from) * Math.min(Paratrooper.WALK_SPEED, Math.abs(to - from));
-    if (this.x !== waypoint.x) {
-      this.x = step(this.x, waypoint.x);
+    if (this.x !== waypoint.x || this.z !== waypoint.z) {
+      const [dx, dz] = [waypoint.x - this.x, waypoint.z - this.z];
+      const distance = this.trooperController.isSpatial ? Math.hypot(dx, dz) : Math.abs(dx);
+      const part = distance > Paratrooper.WALK_SPEED ? Paratrooper.WALK_SPEED / distance : 1;
+      this.z = part === 1 ? waypoint.z : this.z + dz * part;
+      this.x = part === 1 ? waypoint.x : this.trooperController.isSpatial ? this.x + dx * part : step(this.x, waypoint.x);
     }
     else if (this.y !== waypoint.y) {
       this.y = step(this.y, waypoint.y);
@@ -125,54 +155,6 @@ export default class Paratrooper {
       this.waypoints.shift();
     }
     return this.waypoints.length === 0;
-  }
-
-  draw = (): void => {
-    this.trooper();
-    if (this.state === 'falling' && this.chute === 'open') {
-      this.parachute();
-    }
-  }
-
-  parachute = (): void => {
-    const ctx = this.canvas.ctx;
-    const canopy = this.y - Paratrooper.CHUTE_OFFSET;
-    const lineOffset = Paratrooper.CHUTE_RADIUS - (Paratrooper.CHUTE_LINE_WIDTH / 2);
-
-    // Lines.
-    ctx.strokeStyle = Canvas.PINK;
-    ctx.lineWidth = Paratrooper.CHUTE_LINE_WIDTH;
-    ctx.beginPath();
-    ctx.moveTo(this.x - lineOffset, canopy);
-    ctx.lineTo(this.x, this.y + 2);
-    ctx.lineTo(this.x + lineOffset, canopy);
-    ctx.stroke();
-
-    // The chute.
-    ctx.fillStyle = Canvas.BLUE;
-    ctx.beginPath();
-    ctx.arc(this.x, canopy, Paratrooper.CHUTE_RADIUS, Math.PI, 0);
-    ctx.fill();
-  }
-
-  trooper = (): void => {
-    const ctx = this.canvas.ctx;
-    const h = Paratrooper.HEAD_SIZE;
-    const { x, y } = this;
-
-    // Head.
-    ctx.fillStyle = Canvas.WHITE;
-    ctx.fillRect(x - h / 2, y, h, h);
-
-    ctx.fillStyle = Canvas.BLUE;
-    // Body.
-    ctx.fillRect(x - h / 2, y + h, h, 1.5 * h);
-    // Arms.
-    ctx.fillRect(x - h, y + h, h / 2, h / 2);
-    ctx.fillRect(x + h / 2, y + h, h / 2, h / 2);
-    // Legs.
-    ctx.fillRect(x - h, y + 2.5 * h, h / 2, 1.5 * h);
-    ctx.fillRect(x + h / 2, y + 2.5 * h, h / 2, 1.5 * h);
   }
 
 }

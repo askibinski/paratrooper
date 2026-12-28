@@ -1,4 +1,5 @@
-import Canvas from "./canvas";
+import type { GameRenderer } from "./render/renderer";
+import { Capsule, lineDepth } from "./arena";
 import { Bounds } from "./utils";
 
 // A bomb flies in a straight line towards its target (the turret).
@@ -13,16 +14,32 @@ export default class Bomb {
   targetY = 0;
   frame = 0;
   isGone = false;
+  private fromY = 0;
+  private fromZ = 0;
 
-  constructor(readonly canvas: Canvas) { }
+  constructor(readonly renderer: GameRenderer) { }
 
-  launch = (x: number, y: number, targetX: number, targetY: number, speed: number): void => {
-    const distance = Math.hypot(targetX - x, targetY - y);
+  // The speed is that of the 2D view, unless it has to cross the depth as well.
+  launch = (x: number, y: number, targetX: number, targetY: number, speed: number, z = 0, isSpatial = false): void => {
+    const distance = Math.hypot(targetX - x, targetY - y, isSpatial ? z : 0);
     this.x = x;
     this.y = y;
     this.targetY = targetY;
+    this.fromY = y;
+    this.fromZ = z;
     this.vx = (targetX - x) / distance * speed;
     this.vy = (targetY - y) / distance * speed;
+  }
+
+  // In a straight line to the turret, also in depth.
+  depthAt = (y: number): number => lineDepth(y, this.fromY, this.fromZ, this.targetY);
+
+  get z(): number {
+    return this.depthAt(this.y);
+  }
+
+  get hitShape(): Capsule {
+    return { a: this, b: this, radius: Bomb.RADIUS };
   }
 
   get hasReachedTarget(): boolean {
@@ -38,17 +55,7 @@ export default class Bomb {
     this.x += this.vx;
     this.y += this.vy;
 
-    const ctx = this.canvas.ctx;
-    ctx.fillStyle = Canvas.WHITE;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, Bomb.RADIUS, 0, 2 * Math.PI);
-    ctx.fill();
-
-    // A blinking fuse, so it stands out.
-    ctx.fillStyle = this.frame % 20 < 10 ? Canvas.PINK : Canvas.BLUE;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, Bomb.RADIUS / 2, 0, 2 * Math.PI);
-    ctx.fill();
+    this.renderer.bomb(this);
   }
 
 }

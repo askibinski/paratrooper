@@ -12,6 +12,7 @@ interface Definition<S> {
 export default class Container<S> {
 
   private services = new Map<keyof S, Definition<S>>();
+  private factories = new Map<keyof S, () => S[keyof S]>();
   private singletons = new Map<keyof S, S[keyof S]>();
 
   // A new instance is created every time the service is requested.
@@ -24,7 +25,20 @@ export default class Container<S> {
     this.services.set(name, { definition, dependencies, singleton: true });
   }
 
+  // A singleton made by a function, for when the class depends on the browser.
+  factory<K extends keyof S>(name: K, create: () => S[K]): void {
+    this.factories.set(name, create);
+  }
+
   get<K extends keyof S>(name: K): S[K] {
+    const create = this.factories.get(name);
+    if (create) {
+      if (!this.singletons.has(name)) {
+        this.singletons.set(name, create());
+      }
+      return this.singletons.get(name) as S[K];
+    }
+
     const service = this.services.get(name);
     if (!service) {
       throw new Error(`Service "${String(name)}" is not registered.`);
