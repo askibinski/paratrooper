@@ -16,6 +16,9 @@ try {
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|AudioContext was not allowed/.test(m.text())) errors.push(m.text()); });
     await page.goto(`http://127.0.0.1:5294/${query}`);
     await page.waitForTimeout(500);
+    // The start button, and then the title.
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(700);
     await page.keyboard.press('Space');
     const result = await page.evaluate(async () => {
       const { renderer } = window.game;
