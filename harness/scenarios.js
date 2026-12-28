@@ -140,9 +140,10 @@
   };
 
   H.scenes = {
-    'title': () => H.step(1),
-    'title, half': () => H.step(75),
-    'title, complete': () => H.step(160),
+    'title, waiting': () => H.step(1),
+    'title': () => { window.game.overlay.start(); H.step(1); },
+    'title, half': () => { window.game.overlay.start(); H.step(75); },
+    'title, complete': () => { window.game.overlay.start(); H.step(160); },
     'helis, both sides': () => {
       H.quiet();
       H.heli(1, 1100, 100, 5.5);

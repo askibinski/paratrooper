@@ -26,6 +26,8 @@ export default class Sound {
     this.unlock();
     window.addEventListener('keydown', this.handleKey);
     window.addEventListener('pointerdown', this.unlock);
+    // Touching only counts as a gesture when the finger is lifted.
+    window.addEventListener('click', this.unlock);
   }
 
   handleKey = (e: KeyboardEvent): void => {

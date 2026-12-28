@@ -114,7 +114,7 @@ const CHECKS = {
     report('switching while paused', paused);
     const title = await (await open('index.html')).evaluate(() => {
       const H = window.harness; const g = window.game;
-      H.tick(5); H.key('KeyV'); H.tick(97); H.key('Space'); H.tick(3);
+      H.tick(5); H.key('KeyV'); H.tick(97); H.key('Space'); H.tick(40); H.key('Space'); H.tick(3);
       return [g.view.isGunner, g.state.phase, g.barrel.bullets.length].join();
     });
     report('switching on the title screen, start without a shot', title === 'true,playing,0', title);

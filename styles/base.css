@@ -121,6 +121,31 @@ canvas.shake {
   margin-top: 8px;
 }
 
+/* Before the title appears, this is all there is. */
+#start {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1.6rem 4rem;
+  color: var(--blue);
+  background: black;
+  border: 3px solid var(--pink);
+  font-family: Courier, monospace;
+  font-size: 3.2rem;
+  letter-spacing: 0.1em;
+}
+
+#start[hidden] {
+  display: none;
+}
+
+#start:hover,
+#start:focus-visible {
+  color: black;
+  background: var(--blue);
+}
+
 a {
   color: var(--blue);
 }

@@ -55,18 +55,22 @@ try {
   // Real keys, and the voices the game asks for.
   const voices = () => page.evaluate(() => { const o = window.game.sound.output; return `${o?.ctx.state}: ${[...(o?.voices.keys() ?? [])].join()}`; });
   const game = (code) => page.evaluate(code);
+  const button = page.locator('#start');
+  await game(() => window.harness.tick(200, false));
+  report('nothing happens before the start button', await button.isVisible() && await game(() => window.game.overlay.title.isWaiting && window.game.state.phase === 'title'));
+  await button.click(); await button.waitFor({ state: 'hidden' });
+  // A double click doesn't skip the intro.
+  await page.locator('#paratrooper').click(); await page.waitForTimeout(200);
   const letters = await page.evaluate(() => {
-    const { harness: H, game: g } = window; const counts = []; const { sprite } = g.renderer; let count = 0;
+    const { harness: H, game: g } = window; const counts = []; const { sprite } = g.renderer; let count = 0; let tune = -1;
     g.renderer.sprite = (...a) => { count++; sprite(...a); };
-    for (let i = 0; i < 160; i++) { count = 0; H.tick(1, false); counts.push(count); }
-    g.renderer.sprite = sprite; return { at: Array.from({ length: 11 }, (_, k) => counts.indexOf(k + 1)), end: g.overlay.title.introEnd };
+    for (let i = 0; i < 160; i++) { count = 0; H.tick(1, false); counts.push(count); if (tune < 0 && g.sound.isTuneHeard) tune = i; }
+    g.renderer.sprite = sprite; return { at: Array.from({ length: 11 }, (_, k) => counts.indexOf(k + 1)), tune, isIntro: g.overlay.title.isIntro };
   });
   report('letters appear one by one, 4 ticks apart', letters.at.every((f, k) => Math.abs(f - k * 13.18) <= 1.01), letters.at.join(' '));
-  report('without sound, the text comes right after that', Math.abs(letters.end - 150) < 3, `frame ${letters.end}`);
-  await page.keyboard.press('v'); await page.waitForTimeout(200); await game(() => window.harness.tick(100, false));
-  report('the tune starts with the first key', (await voices()) === 'running: tune', await voices());
-  await page.keyboard.press('v'); await game(() => window.harness.tick(100, false)); await page.keyboard.press('Space');
-  report('and goes on when the game starts', (await voices()) === 'running: tune', await voices());
+  report('then the tune plays, still without text', Math.abs(letters.tune - 149) < 3 && letters.isIntro, `frame ${letters.tune}`);
+  await page.keyboard.press('Space');
+  report('it goes on when the game starts', (await voices()) === 'running: tune' && await game(() => window.game.state.phase === 'playing'), await voices());
   await game(() => { window.game.barrel.lastShot = -1e6; window.game.barrel.fire(); });
   report('until the first shot', (await voices()) === 'running: shot', await voices());
   await game(() => { const g = window.game; window.harness.quiet(); g.flightController.dropBomb(300, 80); window.harness.tick(1, false); });
@@ -79,20 +83,26 @@ try {
   await game(() => window.game.restart());
   report('silent after a restart', (await voices()) === 'running: ', await voices());
 
-  // A browser that allows sound right away: the real thing, in real time.
-  const loud = await start({ port: 5370, args: ['--autoplay-policy=no-user-gesture-required'] });
-  try {
-    const intro = await (await loud.open('index.html')).evaluate(async () => {
+  // The whole intro in real time, with and without sound.
+  const intro = async (isMuted) => {
+    const other = await open('index.html');
+    if (isMuted) await other.keyboard.press('m');
+    await other.locator('#start').click();
+    const result = await other.evaluate(async () => {
       const g = window.game; const begin = performance.now(); let tune = null; let heardFrom = 0; const clock = () => g.sound.output.ctx.currentTime;
       return new Promise((resolve) => { const timer = setInterval(() => {
         window.harness.tick(1, false); const now = (performance.now() - begin) / 1000;
         if (tune === null && g.sound.isTuneHeard) { tune = now; heardFrom = clock(); }
-        if (!g.overlay.title.isIntro || now > 14) { clearInterval(timer); resolve([tune, clock() - heardFrom]); }
+        if (!g.overlay.title.isIntro || now > 14) { clearInterval(timer); resolve({ tune, length: clock() - heardFrom, now }); }
       }, 1000 / 60); });
     });
-    // The audio clock of a headless browser is a few percent slow, so the
-    // length of the tune is measured with that clock.
-    report('with sound: letters, tune, text', Math.abs(intro[0] - 2.47) < 0.15 && Math.abs(intro[1] - 6.7) < 0.1, `tune at ${intro[0]?.toFixed(2)} s, text ${intro[1].toFixed(2)} s later`);
-  } finally { await loud.stop(); }
+    await other.close(); return result;
+  };
+  // The audio clock of a headless browser is a few percent slow, so the length
+  // of the tune is measured with that clock.
+  const loud = await intro(false);
+  report('with sound: letters, tune, text', Math.abs(loud.tune - 2.47) < 0.15 && Math.abs(loud.length - 6.7) < 0.1, `tune at ${loud.tune?.toFixed(2)} s, text ${loud.length.toFixed(2)} s later`);
+  const muted = await intro(true);
+  report('muted: the text comes right after the letters', muted.tune === null && Math.abs(muted.now - 2.47) < 0.15, `at ${muted.now.toFixed(2)} s`);
 } finally { await stop(); }
 process.exit(failed ? 1 : 0);

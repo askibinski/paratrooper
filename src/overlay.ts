@@ -112,9 +112,13 @@ export default class Overlay {
     this.state.paused = !this.state.paused;
   }
 
-  // Leave the title screen.
+  // First show the title, then leave it.
   start = (): void => {
-    if (this.state.phase === 'title') {
+    if (this.state.phase !== 'title') return;
+    if (this.title.isWaiting) {
+      this.title.begin();
+    }
+    else if (this.title.canLeave) {
       this.state.setPhase('playing');
       this.title.leave();
     }
@@ -124,6 +128,8 @@ export default class Overlay {
     this.form = null;
     this.table = null;
     this.wrapper.replaceChildren();
+    // The restart button also works before the title.
+    this.title.hideButton();
   }
 
   run = (): void => {
