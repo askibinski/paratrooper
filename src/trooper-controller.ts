@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
 import Paratrooper from "./paratrooper";
 import GameState from "./game-state";
@@ -5,6 +6,7 @@ import Turret from "./turret";
 import Score from "./score";
 import Effects from "./effects";
 import Sound from "./sound";
+import { heliLane } from "./depth";
 
 interface Assault {
   squad: Paratrooper[];
@@ -31,6 +33,7 @@ export default class TrooperController {
     readonly score: Score,
     readonly effects: Effects,
     readonly sound: Sound,
+    readonly renderer: GameRenderer,
   ) { }
 
   static snapToGrid(x: number): number {
@@ -70,13 +73,15 @@ export default class TrooperController {
     }
 
     this.troopers = this.troopers.filter((trooper) => !trooper.isGone);
-    this.troopers.forEach((trooper) => trooper.draw());
+    this.troopers.forEach((trooper) => this.renderer.trooper(trooper));
   }
 
-  createTrooper = (x: number, y: number): void => {
+  createTrooper = (x: number, y: number, z = heliLane(1, 2)): void => {
     const trooper = window.game.container.get('paratrooper');
     trooper.x = x;
     trooper.y = y;
+    trooper.jumpY = y;
+    trooper.jumpZ = z;
     this.troopers.push(trooper);
   }
 
@@ -84,6 +89,15 @@ export default class TrooperController {
   surfaceAt = (x: number): number => {
     const stack = this.landed.filter((trooper) => trooper.x === x).length;
     return this.canvas.groundY - stack * Paratrooper.HEIGHT;
+  }
+
+  // For the gunner, who can't see the ground close to the turret.
+  drawHud = (): void => {
+    const warn = (count: number): string => (count >= TrooperController.ASSAULT_SQUAD_SIZE - 1 ? Canvas.PINK : Canvas.BLUE);
+    const { centerX } = this.canvas;
+    const [left, right] = [this.landedLeft.length, this.landedRight.length];
+    this.renderer.text(`L:${left}`, centerX - 240, 1147, 32, 'center', warn(left));
+    this.renderer.text(`R:${right}`, centerX + 240, 1147, 32, 'center', warn(right));
   }
 
   // Where a landed trooper should be, given the troopers below him.
@@ -112,8 +126,8 @@ export default class TrooperController {
   kill = (trooper: Paratrooper, playSound = true): void => {
     trooper.isGone = true;
     this.score.add(TrooperController.POINTS);
-    this.effects.splat(trooper.x, trooper.y + Paratrooper.HEIGHT / 2);
-    this.effects.popup(trooper.x, trooper.y - 20, `+${TrooperController.POINTS}`);
+    this.effects.splat(trooper.x, trooper.y + Paratrooper.HEIGHT / 2, trooper.z);
+    this.effects.popup(trooper.x, trooper.y - 20, `+${TrooperController.POINTS}`, trooper.z);
     if (playSound) {
       this.sound.splat();
     }

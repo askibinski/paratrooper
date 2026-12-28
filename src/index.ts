@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Container from "./container";
 import Services, { ServiceMap } from "./services";
 import Canvas from "./canvas";
@@ -10,12 +11,15 @@ import TrooperController from "./trooper-controller";
 import Score from "./score";
 import FPS from "./fps";
 import Overlay from "./overlay";
+import ViewMode from "./view-mode";
+import Gunner from "./gunner";
 
 export default class Game {
 
   static readonly MAX_FPS = 60;
 
   canvas: Canvas;
+  renderer: GameRenderer;
   state: GameState;
   effects: Effects;
   turret: Turret;
@@ -25,16 +29,22 @@ export default class Game {
   score: Score;
   fps: FPS;
   overlay: Overlay;
+  view: ViewMode;
+  gunner: Gunner;
   private lastUpdate = performance.now();
   private readonly fpsInterval = 1000 / Game.MAX_FPS;
   private pauseDrawn = false;
 
   constructor(readonly container: Container<ServiceMap>) {
     this.canvas = container.get('canvas');
+    this.renderer = container.get('renderer');
     this.state = container.get('state');
     this.effects = container.get('effects');
     this.turret = container.get('turret');
+    this.view = container.get('view');
     this.barrel = container.get('barrel');
+    // Before the overlay: the key that starts the game shouldn't fire.
+    this.gunner = container.get('gunner');
     this.flightController = container.get('flightController');
     this.trooperController = container.get('trooperController');
     this.score = container.get('score');
@@ -58,26 +68,47 @@ export default class Game {
       this.lastUpdate = now;
     }
 
-    if (this.state.paused) {
-      if (!this.pauseDrawn) {
-        this.overlay.drawPause();
-        this.pauseDrawn = true;
-      }
-      return;
-    }
-    this.pauseDrawn = false;
-
     try {
-      this.frame();
+      this.tick();
     } catch (e) {
       console.error('Error while drawing a frame', e);
     }
   }
 
+  // One step of the clock: a frame of the game, or of the camera move.
+  tick = (): void => {
+    if (this.state.paused) {
+      if (!this.pauseDrawn) {
+        this.overlay.drawPause();
+        this.pauseDrawn = true;
+        this.gunner.drawSight();
+      }
+      if (this.view.isSwitching) this.moveView();
+      return;
+    }
+    this.pauseDrawn = false;
+
+    if (this.view.isSwitching) this.moveView();
+    else this.frame();
+  }
+
+  // The player is changing the view. The game stands still: the same scene is
+  // shown again, with only the camera and the barrel in another position.
+  private moveView = (): void => {
+    this.view.advance();
+    this.gunner.turnBarrel();
+    this.renderer.setView(this.view.s);
+    this.renderer.resync(this.barrel);
+    this.renderer.present();
+    this.gunner.drawSight();
+  }
+
   // Update and draw all the things, back to front.
   frame = (): void => {
     this.state.tick();
-    this.canvas.clear();
+    if (this.view.advance()) this.renderer.setView(this.view.s);
+    this.renderer.beginFrame();
+    this.gunner.run();
     this.barrel.run();
     this.flightController.run();
     this.trooperController.run();
@@ -85,8 +116,11 @@ export default class Game {
     this.effects.run();
     this.score.run();
     this.flightController.drawHud();
+    if (this.view.target === 'gunner') this.trooperController.drawHud();
     this.fps.run();
     this.overlay.run();
+    this.renderer.present();
+    this.gunner.drawSight();
   }
 
   restart = (): void => {

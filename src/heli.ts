@@ -1,13 +1,15 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
 import TrooperController from "./trooper-controller";
 import GameState from "./game-state";
 import Turret from "./turret";
 import Paratrooper from "./paratrooper";
+import { glideDepth, heliLane } from "./depth";
 import { Bounds, getRndInteger, shuffle } from "./utils";
 
 // The parts of a heli, drawn back to front. When the heli explodes, every
 // part falls down separately.
-const HELI_PARTS = [
+export const HELI_PARTS = [
   'tail-long',
   'tail-short',
   'heli-body',
@@ -22,7 +24,24 @@ const HELI_PARTS = [
   'tail-rotor',
 ] as const;
 
-type HeliPart = typeof HELI_PARTS[number];
+export type HeliPart = typeof HELI_PARTS[number];
+
+// The point every part spins around when the heli explodes, relative to the
+// heli and before scaling (y points down).
+export const HELI_PART_CENTERS: Record<HeliPart, [number, number]> = {
+  'tail-long': [240, -15],
+  'tail-short': [210, 0],
+  'heli-body': [100, 0],
+  'heli-body-stroke': [100, 0],
+  'heli-body-window': [62.5, -25],
+  'rotor-connection': [100, -65],
+  'top-rotor-left': [100, -80],
+  'top-rotor-right': [100, -80],
+  'landing-gear-left': [50, 67.5],
+  'landing-gear-right': [150, 76.5],
+  'landing-gear-bar': [105, 85],
+  'tail-rotor': [330, -15],
+};
 
 export default class Heli {
 
@@ -40,6 +59,9 @@ export default class Heli {
   static readonly EXPLOSION_FRAMES = 60;
   // Horizontal reach of the falling debris, measured from the heli center.
   static readonly DEBRIS_RADIUS = 60;
+  // In depth, only for a heli that was shot from the gunner view.
+  static readonly DEBRIS_DEPTH_RADIUS = 120;
+  static readonly HALF_DEPTH = 35;
 
   // 1: flies from right to left. -1: flies from left to right (mirrored).
   direction = 1;
@@ -53,6 +75,10 @@ export default class Heli {
   rotorBladeDirection = -1;
   tailRotation = 0;
   isExploding = false;
+  // Shot down from the gunner view: the debris has a depth too.
+  isSpatialKill = false;
+  // The depth at which it flies.
+  lane = 0;
   frame = 0;
   frameSinceExplosion = 0;
   isGone = false;
@@ -61,24 +87,35 @@ export default class Heli {
 
   // "explode" multipliers. These are used to change the direction and speed
   // of the falling parts in a random way. One for every part.
-  private multipliers: number[];
-  private explodeRotateDirections: number[];
+  readonly multipliers: number[];
+  readonly explodeRotateDirections: number[];
 
   // If you look at the original game, I think helis from the right always
   // fly above the helis from the left (they never use the same height).
-  constructor(readonly canvas: Canvas, readonly trooperController: TrooperController, readonly state: GameState) {
+  constructor(readonly canvas: Canvas, readonly trooperController: TrooperController, readonly state: GameState, readonly renderer: GameRenderer) {
     this.multipliers = shuffle([0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3]);
     this.explodeRotateDirections = shuffle([-1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1]);
   }
 
-  launch = (direction: number, height: number): void => {
+  // index: helis take the lanes of their side in turn.
+  launch = (direction: number, height: number, index = 0): void => {
     this.direction = direction;
+    this.lane = heliLane(direction, index);
     this.startY = height;
     this.startX = (direction === -1) ? -Heli.START_CANVAS_OFFSET : this.canvas.width + Heli.START_CANVAS_OFFSET;
   }
 
   get centerX(): number {
     return this.startX + this.direction * Heli.SCALE * 100;
+  }
+
+  private get debrisY(): number {
+    return this.startY + this.frameSinceExplosion * this.frameSinceExplosion;
+  }
+
+  // The debris comes down where its troopers would land.
+  get z(): number {
+    return this.isExploding ? glideDepth(this.centerX, this.debrisY, this.startY, this.lane) : this.lane;
   }
 
   bounds = (): Bounds => {
@@ -101,7 +138,7 @@ export default class Heli {
       this.hitWithDebris();
     }
 
-    this.draw();
+    this.renderer.heli(this);
 
     // Visually, this gives the impression of rotating blades, because our brain want to believe.
     this.rotorBladeLength += this.rotorBladeDirection * Heli.ROTOR_SPEED;
@@ -134,14 +171,14 @@ export default class Heli {
     const turretZone = Turret.BASE_SIZE / 2 + Heli.TURRET_MARGIN;
     if (x < Heli.JUMP_MARGIN || x > this.canvas.width - Heli.JUMP_MARGIN || Math.abs(x - this.canvas.centerX) < turretZone) return;
 
-    this.trooperController.createTrooper(x, this.startY + 40);
+    this.trooperController.createTrooper(x, this.startY + 40, this.lane);
     this.troopersDropped++;
     this.dropCooldown = Heli.DROP_COOLDOWN;
   }
 
   // Like in the original, falling debris kills troopers below the heli.
   hitWithDebris = (): void => {
-    const debrisY = this.startY + this.frameSinceExplosion * this.frameSinceExplosion;
+    const { debrisY } = this;
     const fromY = this.lastDebrisY || this.startY;
     this.lastDebrisY = debrisY;
 
@@ -149,152 +186,11 @@ export default class Heli {
       .filter((trooper) => !trooper.isGone
         && trooper.state !== 'assault'
         && Math.abs(trooper.x - this.centerX) <= Heli.DEBRIS_RADIUS
+        && (!this.isSpatialKill || Math.abs(trooper.z - this.z) <= Heli.DEBRIS_DEPTH_RADIUS)
         // The debris passed the trooper since the previous frame.
         && trooper.y <= debrisY
         && trooper.y + Paratrooper.HEIGHT >= fromY)
       .forEach((trooper) => this.trooperController.kill(trooper));
-  }
-
-  draw = (): void => {
-    const ctx = this.canvas.ctx;
-
-    // Mirror the heli around the y-axis (for helis coming from the left).
-    ctx.save();
-    if (this.direction === -1) {
-      ctx.translate(this.startX, this.startY);
-      ctx.scale(-1, 1);
-      ctx.translate(-this.startX, -this.startY);
-    }
-
-    // Draw all the things!
-    HELI_PARTS.forEach((part, i) => this.drawItem(part, i));
-
-    ctx.restore();
-  }
-
-  // A wrapper around every item part which needs to be drawn, containing logic
-  // for the explosion.
-  drawItem = (name: HeliPart, i: number): void => {
-    const ctx = this.canvas.ctx;
-    const x = !this.isExploding ? this.startX : this.startX + this.direction * (this.speed * this.multipliers[i]);
-    const y = !this.isExploding ? this.startY : this.startY + (this.frameSinceExplosion * this.frameSinceExplosion * this.multipliers[i]);
-    const { centerX, centerY } = this.getItemPartCenter(name, x, y);
-
-    ctx.save();
-    if (this.isExploding) {
-      ctx.translate(centerX, centerY);
-      ctx.rotate(this.explodeRotateDirections[i] * this.tailRotation / 2 * Math.PI);
-      ctx.translate(-centerX, -centerY);
-    }
-    this.drawItemPart(name, x, y, centerX, centerY);
-    ctx.restore();
-  }
-
-  // Draws a straight line, the building block of most heli parts.
-  line = (color: string, width: number, points: [number, number][]): void => {
-    const ctx = this.canvas.ctx;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Heli.SCALE * width;
-    ctx.beginPath();
-    points.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-    ctx.stroke();
-  }
-
-  bodyPath = (x: number, y: number): void => {
-    const ctx = this.canvas.ctx;
-    const s = Heli.SCALE;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (s * 50), y - (s * 50));
-    ctx.lineTo(x + (s * 150), y - (s * 50));
-    ctx.lineTo(x + (s * 200), y);
-    ctx.lineTo(x + (s * 150), y + (s * 50));
-    ctx.lineTo(x + (s * 50), y + (s * 50));
-    ctx.closePath();
-  }
-
-  // The core part of drawing an item part.
-  drawItemPart = (name: HeliPart, x: number, y: number, centerX: number, centerY: number): void => {
-    const ctx = this.canvas.ctx;
-    const s = Heli.SCALE;
-
-    switch (name) {
-      case 'tail-long':
-        this.line(Canvas.WHITE, 15, [[x + (s * 150), y - (s * 15)], [x + (s * (150 + Heli.TAIL_LENGTH)), y - (s * 15)]]);
-        break;
-      case 'tail-short':
-        this.line(Canvas.WHITE, 20, [[x + (s * 150), y], [x + (s * 270), y]]);
-        break;
-      case 'heli-body':
-        ctx.fillStyle = Canvas.BLACK;
-        this.bodyPath(x, y);
-        ctx.fill();
-        break;
-      case 'heli-body-stroke':
-        ctx.strokeStyle = Canvas.WHITE;
-        ctx.lineWidth = s * 10;
-        this.bodyPath(x, y);
-        ctx.stroke();
-        break;
-      case 'heli-body-window':
-        ctx.fillStyle = Canvas.WHITE;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + (s * 50), y - (s * 50));
-        ctx.lineTo(x + (s * 125), y - (s * 50));
-        ctx.lineTo(x + (s * 75), y);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      case 'rotor-connection':
-        this.line(Canvas.WHITE, 15, [[x + (s * 100), y - (s * 50)], [x + (s * 100), y - (s * 80)]]);
-        break;
-      case 'top-rotor-left':
-        this.line(Canvas.PINK, 15, [[x + (s * 100), y - (s * 80)], [x + (s * 100) - (s * this.rotorBladeLength), y - (s * 80)]]);
-        break;
-      case 'top-rotor-right':
-        this.line(Canvas.PINK, 15, [[x + (s * 100), y - (s * 80)], [x + (s * 100) + (s * this.rotorBladeLength), y - (s * 80)]]);
-        break;
-      case 'landing-gear-left':
-        this.line(Canvas.WHITE, 15, [[x + (s * 50), y + (s * 50)], [x + (s * 50), y + (s * 85)]]);
-        break;
-      case 'landing-gear-right':
-        this.line(Canvas.WHITE, 15, [[x + (s * 150), y + (s * 50)], [x + (s * 150), y + (s * 85)]]);
-        break;
-      case 'landing-gear-bar':
-        this.line(Canvas.BLUE, 10, [[x - (s * 20), y + (s * 65)], [x, y + (s * 85)], [x + (s * 210), y + (s * 85)]]);
-        break;
-      case 'tail-rotor':
-        // When exploding, drawItem() already rotates this part.
-        if (!this.isExploding) {
-          ctx.translate(centerX, centerY);
-          ctx.rotate(-this.tailRotation * Math.PI);
-          ctx.translate(-centerX, -centerY);
-        }
-        this.line(Canvas.PINK, 15, [[x + (s * 330), y + (s * 10)], [x + (s * 330), y - (s * 40)]]);
-        break;
-    }
-  }
-
-  // Used for the translate back and forth in case of exploding.
-  getItemPartCenter = (name: HeliPart, x: number, y: number): { centerX: number, centerY: number } => {
-    const s = Heli.SCALE;
-    const centers: Record<HeliPart, [number, number]> = {
-      'tail-long': [150 + (Heli.TAIL_LENGTH / 2), -15],
-      'tail-short': [210, 0],
-      'heli-body': [100, 0],
-      'heli-body-stroke': [100, 0],
-      'heli-body-window': [62.5, -25],
-      'rotor-connection': [100, -65],
-      'top-rotor-left': [100, -80],
-      'top-rotor-right': [100, -80],
-      'landing-gear-left': [50, 67.5],
-      'landing-gear-right': [150, 76.5],
-      'landing-gear-bar': [105, 85],
-      'tail-rotor': [330, -15],
-    };
-    const [dx, dy] = centers[name];
-    return { centerX: x + s * dx, centerY: y + s * dy };
   }
 
   // Check if the heli flew over and went off canvas.

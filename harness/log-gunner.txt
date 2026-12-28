@@ -1,0 +1,17 @@
+ok   2D game identical to the original on every frame frames 9000, first difference: none, switches 0, gunner frames 0
+ok   identical with 5 switches there and back frames 9000, first difference: none, switches 5, gunner frames 0
+ok   identical while watched from the gunner view frames 9000, first difference: none, switches 5, gunner frames 1200
+ok   move: same objects, camera and game state {"there":96,"steps":194,"largest":3.5285048981534146,"reversed":true,"objects":true,"camera":true,"state":true}
+ok   back in 2D: the same picture 0 pixels differ
+ok   switching while paused {"paused":[true,true],"flat":true,"running":true}
+ok   switching on the title screen, start without a shot title,true,playing,0
+ok   camera maths equals the three.js matrix largest difference 3.4e-13 px
+hits of 30 single shots, by aim error in degrees (at the middle of the screen)
+ok     heli from the right {"0":30,"1":30,"2":30}
+ok     heli from the left {"0":30,"1":30,"2":30}
+ok     jet {"0":30,"1":30,"2":30}
+ok     bomb {"0":30,"1":30,"2":30}
+ok     trooper body {"0":30,"1":30,"2":15}
+ok     trooper chute {"0":30,"1":30,"2":23}
+ok     trooper free fall {"0":30,"1":30,"2":17}
+all passed

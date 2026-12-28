@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Heli from "./heli";
 import Jet from "./jet";
 import Bomb from "./bomb";
@@ -35,7 +36,7 @@ export default class FlightController {
   private heliDelay = new Map<number, number>();
   private jetDelay = 0;
 
-  constructor(readonly canvas: Canvas, readonly state: GameState, readonly turret: Turret, readonly sound: Sound) {
+  constructor(readonly canvas: Canvas, readonly state: GameState, readonly turret: Turret, readonly sound: Sound, readonly renderer: GameRenderer) {
     this.reset();
   }
 
@@ -99,7 +100,7 @@ export default class FlightController {
 
   // Shown in the score bar.
   drawHud = (): void => {
-    this.canvas.text(`WAVE:${this.wave}`, this.canvas.centerX, this.canvas.height - 60, 48, 'center');
+    this.renderer.text(`WAVE:${this.wave}`, this.canvas.centerX, this.canvas.height - 60, 48, 'center');
   }
 
   spawn = (): void => {
@@ -141,7 +142,7 @@ export default class FlightController {
     if (getRndInteger(0, 1000) >= 15) return;
 
     const heli = window.game.container.get('heli');
-    heli.launch(direction, direction === -1 ? FlightController.HELI_HEIGHT_LOW : FlightController.HELI_HEIGHT_HIGH);
+    heli.launch(direction, direction === -1 ? FlightController.HELI_HEIGHT_LOW : FlightController.HELI_HEIGHT_HIGH, this.spawned);
     heli.speed = this.heliSpeed;
     heli.maxTroopers = this.troopersPerHeli;
     this.helis.push(heli);
@@ -157,15 +158,15 @@ export default class FlightController {
     if (this.jets.length >= FlightController.MAX_JETS_AT_ONCE) return;
 
     const jet = window.game.container.get('jet');
-    jet.launch(getRndInteger(0, 2) ? -1 : 1);
+    jet.launch(getRndInteger(0, 2) ? -1 : 1, this.spawned);
     this.jets.push(jet);
     this.spawned++;
     this.jetDelay = getRndInteger(60, 150);
   }
 
-  dropBomb = (x: number, y: number): void => {
+  dropBomb = (x: number, y: number, z = 0): void => {
     const bomb = window.game.container.get('bomb');
-    bomb.launch(x, y, this.turret.pivotX, this.turret.pivotY, this.bombSpeed);
+    bomb.launch(x, y, this.turret.pivotX, this.turret.pivotY, this.bombSpeed, z);
     this.bombs.push(bomb);
     this.sound.bombDrop();
   }
@@ -183,12 +184,8 @@ export default class FlightController {
   drawBanner = (): void => {
     if (this.intermission <= 0 || !this.state.isPlaying) return;
 
-    const ctx = this.canvas.ctx;
-    ctx.save();
     // Fade out during the last part of the intermission.
-    ctx.globalAlpha = Math.min(1, this.intermission / 30);
-    this.canvas.text(this.banner, this.canvas.centerX, this.canvas.height * 0.4, 128, 'center', Canvas.BLUE, 'middle');
-    ctx.restore();
+    this.renderer.banner(this.banner, Math.min(1, this.intermission / 30));
   }
 
 }

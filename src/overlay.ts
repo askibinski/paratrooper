@@ -1,3 +1,4 @@
+import type { GameRenderer } from "./render/renderer";
 import Canvas from "./canvas";
 import GameState from "./game-state";
 import Highscores from "./highscores";
@@ -34,7 +35,7 @@ export default class Overlay {
   private form: HTMLFormElement | null = null;
   private table: HTMLElement | null = null;
 
-  constructor(readonly canvas: Canvas, readonly state: GameState, readonly highscores: Highscores, readonly score: Score, readonly sound: Sound) {
+  constructor(readonly canvas: Canvas, readonly state: GameState, readonly highscores: Highscores, readonly score: Score, readonly sound: Sound, readonly renderer: GameRenderer) {
     this.wrapper = document.getElementById('highscores') ?? document.body;
 
     this.bindButton('#instructions', this.togglePause);
@@ -117,18 +118,10 @@ export default class Overlay {
     }
   }
 
-  dim = (alpha: number): void => {
-    const ctx = this.canvas.ctx;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = Canvas.BLACK;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.restore();
-  }
-
   // Drawn once on top of the frozen game.
   drawPause = (): void => {
     this.drawInstructions('PAUSED', 'Press P to continue');
+    this.renderer.present();
   }
 
   drawTitle = (): void => {
@@ -138,23 +131,23 @@ export default class Overlay {
   }
 
   drawInstructions = (title: string, footer: string): void => {
-    this.dim(0.8);
+    this.renderer.dim(0.8);
     const { centerX } = this.canvas;
-    this.canvas.text(title, centerX, 80, 128, 'center', Canvas.PINK);
+    this.renderer.text(title, centerX, 80, 128, 'center', Canvas.PINK);
     // Left aligned, so the (monospace) columns line up.
     Overlay.INSTRUCTIONS.forEach((line, i) => {
-      this.canvas.text(line, 340, 260 + i * 56, 44);
+      this.renderer.text(line, 340, 260 + i * 56, 44);
     });
-    this.canvas.text(footer, centerX, this.canvas.height - 130, 48, 'center', Canvas.BLUE);
+    this.renderer.text(footer, centerX, this.canvas.height - 130, 48, 'center', Canvas.BLUE);
   }
 
   drawGameOver = (): void => {
     const showHighscores = this.state.phaseFrames >= Overlay.GAME_OVER_FRAMES;
     if (showHighscores) {
-      this.dim(0.65);
+      this.renderer.dim(0.65);
     }
     else {
-      this.canvas.text('GAME OVER', this.canvas.centerX, this.canvas.height / 2, 256, 'center', Canvas.WHITE, 'middle');
+      this.renderer.text('GAME OVER', this.canvas.centerX, this.canvas.height / 2, 256, 'center', Canvas.WHITE, 'middle');
     }
 
     if (showHighscores && !this.form && !this.table) {

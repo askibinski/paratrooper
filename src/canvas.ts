@@ -1,3 +1,5 @@
+// The playfield: its size, its palette and the DOM element it is shown in. All
+// drawing is done by a GameRenderer (see src/render), which owns the context.
 export default class Canvas {
 
   static readonly WHITE = '#ffffff';
@@ -10,19 +12,16 @@ export default class Canvas {
   static readonly FONT = 'Courier, monospace';
 
   element: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
   width: number;
   height: number;
 
   constructor() {
     const element = document.querySelector<HTMLCanvasElement>('#paratrooper');
-    const ctx = element?.getContext('2d');
-    if (!element || !ctx) {
+    if (!element) {
       throw new Error('Could not find the #paratrooper canvas.');
     }
 
     this.element = element;
-    this.ctx = ctx;
     this.width = element.width;
     this.height = element.height;
   }
@@ -34,20 +33,6 @@ export default class Canvas {
 
   get centerX(): number {
     return this.width / 2;
-  }
-
-  // Clear the canvas with the background color.
-  clear = (): void => {
-    this.ctx.fillStyle = Canvas.BLACK;
-    this.ctx.fillRect(0, 0, this.width, this.height);
-  }
-
-  text = (text: string, x: number, y: number, size: number, align: CanvasTextAlign = 'left', color = Canvas.WHITE, baseline: CanvasTextBaseline = 'top'): void => {
-    this.ctx.fillStyle = color;
-    this.ctx.font = `${size}px ${Canvas.FONT}`;
-    this.ctx.textAlign = align;
-    this.ctx.textBaseline = baseline;
-    this.ctx.fillText(text, x, y);
   }
 
   // Shake the canvas element (CSS animation), e.g. for big explosions.
