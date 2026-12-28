@@ -53,6 +53,10 @@ export default class Sound {
     this.playTheme();
   }
 
+  get isTuneHeard(): boolean {
+    return !this.muted && !!this.speaker()?.isPlaying('tune');
+  }
+
   shoot = (): void => {
     this.isThemeWaiting = false;
     this.speaker()?.stop('tune');

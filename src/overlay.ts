@@ -4,6 +4,7 @@ import GameState from "./game-state";
 import Highscores from "./highscores";
 import Score from "./score";
 import Sound from "./sound";
+import TitleScreen from "./title-screen";
 import type ViewMode from "./view-mode";
 import { isTyping } from "./utils";
 
@@ -54,7 +55,7 @@ export default class Overlay {
   private form: HTMLFormElement | null = null;
   private table: HTMLElement | null = null;
 
-  constructor(readonly canvas: Canvas, readonly state: GameState, readonly highscores: Highscores, readonly score: Score, readonly sound: Sound, readonly renderer: GameRenderer, readonly view: ViewMode) {
+  constructor(readonly canvas: Canvas, readonly state: GameState, readonly highscores: Highscores, readonly score: Score, readonly sound: Sound, readonly renderer: GameRenderer, readonly view: ViewMode, readonly title: TitleScreen) {
     this.wrapper = document.getElementById('highscores') ?? document.body;
 
     this.bindButton('#instructions', this.togglePause);
@@ -70,8 +71,6 @@ export default class Overlay {
         this.sound.hold(true);
       }
     });
-
-    this.sound.theme();
   }
 
   bindButton = (selector: string, callback: () => void): void => {
@@ -117,6 +116,7 @@ export default class Overlay {
   start = (): void => {
     if (this.state.phase === 'title') {
       this.state.setPhase('playing');
+      this.title.leave();
     }
   }
 
@@ -148,9 +148,10 @@ export default class Overlay {
   }
 
   drawTitle = (): void => {
-    // Blinking "press start", like it's 1982.
-    const blink = Math.floor(this.state.phaseFrames / 30) % 2 === 0;
-    this.drawInstructions('PARATROOPER', blink ? 'Press SPACE or tap to start' : '');
+    this.title.run();
+    if (this.title.isIntro) this.renderer.dim(1);
+    else this.drawInstructions('', this.title.isBlinkOn ? 'Press SPACE or tap to start' : '');
+    this.title.drawLogo();
   }
 
   drawInstructions = (title: string, footer: string): void => {

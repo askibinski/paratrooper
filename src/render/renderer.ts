@@ -6,6 +6,7 @@ import type Bomb from "../bomb";
 import type Paratrooper from "../paratrooper";
 import type Turret from "../turret";
 import type { Particle, Popup } from "../effects";
+import type { Sprite } from "./sprite";
 import type { ViewState } from "./view-projection";
 
 // Everything the game can show. The game calls these methods once per frame,
@@ -40,6 +41,7 @@ export interface GameRenderer {
 
   // The screen: always on top of the world and not affected by a camera.
   text(text: string, x: number, y: number, size: number, align?: CanvasTextAlign, color?: string, baseline?: CanvasTextBaseline): void;
+  sprite(sprite: Sprite, x: number, y: number): void;
   // Darken everything drawn so far.
   dim(alpha: number): void;
 

@@ -1,5 +1,6 @@
 import Canvas from "../../canvas";
 import type { GameRenderer } from "../renderer";
+import { drawSprite, type Sprite } from "../sprite";
 import Bullet from "../../bullet";
 import type Barrel from "../../barrel";
 import Heli, { HELI_PARTS, HELI_PART_CENTERS, HeliPart } from "../../heli";
@@ -46,6 +47,8 @@ export default class CanvasRenderer implements GameRenderer {
     this.ctx.textBaseline = baseline;
     this.ctx.fillText(text, x, y);
   }
+
+  sprite = (sprite: Sprite, x: number, y: number): void => drawSprite(this.ctx, sprite, x, y);
 
   dim = (alpha: number): void => {
     const ctx = this.ctx;

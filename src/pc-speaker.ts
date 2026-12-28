@@ -43,6 +43,12 @@ export default class PcSpeaker {
     if (stopped.length > 0) this.schedule();
   }
 
+  // Whether it is still going on, even if you hear something else now.
+  isPlaying = (name: string): boolean => {
+    const voice = this.voices.get(name);
+    return !!voice && voice.start + voice.steps.length * PcSpeaker.TICK > this.ctx.currentTime;
+  }
+
   mute = (isMuted: boolean): void => {
     this.isMuted = isMuted;
     this.schedule();

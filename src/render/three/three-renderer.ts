@@ -10,6 +10,7 @@ import type Paratrooper from "../../paratrooper";
 import type Turret from "../../turret";
 import type { GameRenderer } from "../renderer";
 import HudLayer from "./hud-layer";
+import type { Sprite } from "../sprite";
 import { BarrelModel, BombModel, BulletModel, JetModel, TrooperModel } from "./models/entity-models";
 import HeliModel from "./models/heli-model";
 import { ModelContext, ModelPool } from "./models/model";
@@ -164,6 +165,8 @@ export default class ThreeRenderer implements GameRenderer {
   text = (text: string, x: number, y: number, size: number, align: CanvasTextAlign = 'left', color = Canvas.WHITE, baseline: CanvasTextBaseline = 'top'): void => {
     this.hud.add({ text, x, y, style: { size, align, color, baseline } });
   }
+
+  sprite = (sprite: Sprite, x: number, y: number): void => this.hud.add({ sprite, x, y });
 
   dim = (alpha: number): void => this.hud.add({ dim: alpha });
 
